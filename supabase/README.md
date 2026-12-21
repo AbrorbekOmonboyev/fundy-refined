@@ -24,7 +24,7 @@ supabase/
 | People    | `profiles` (every user), `founder_profiles` (people who launch projects)                                                                             |
 | Projects  | `projects`, `project_translations` (uz/ru/en text), `budget_items`, `milestones`, `reward_tiers`, `equity_terms`, `evaluations`, `project_documents` |
 | Community | `project_updates`, `update_likes`, `comments` (with replies), `follows` (saved projects)                                                             |
-| Money     | `contributions` (simulated in the demo)                                                                                                              |
+| Money     | `contributions` (simulated until real payments are switched on), `payments` (Payme/Click transactions; see `docs/PLAN-payments.md`)                 |
 | System    | `notifications`, `reports`, `audit_log`, `categories`, `regions`                                                                                     |
 
 **Rules that matter:**
@@ -32,6 +32,7 @@ supabase/
 - Money is whole so'm in `bigint` — never decimals.
 - A project's `raised_amount`, `backer_count` and `status` can **only** change through database functions. The browser can't fake them.
 - Contributions are only created by `contribute()`, which checks the project is live, the minimum amount, reward stock, and that founders don't back themselves.
+- Real payments (off until `private.settings` `real_payments` = `'true'`): `start_payment()` writes a donation as `awaiting_payment`; it counts only once the `payme` / `click` Edge Function confirms the payment. See `docs/PLAN-payments.md`.
 - Drafts are visible only to their owner and admins. Owners can edit only while the project is a `draft` or `changes_requested`.
 - Every admin action (`admin_*` functions) is written to `audit_log`.
 
