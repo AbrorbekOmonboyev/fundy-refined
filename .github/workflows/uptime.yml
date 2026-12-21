@@ -1,0 +1,22 @@
+# Every 30 minutes: is fundy.uz up, and does the database answer?
+# A failed run makes GitHub email the account that set this up (Settings > Notifications > Actions).
+# Side effect: the regular database request keeps a free Supabase project from being paused for inactivity.
+# GitHub turns off scheduled runs in a public repo after 60 days without commits; re-enable them on the Actions tab.
+name: Uptime check
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Website answers
+        run: curl -fsS --retry 3 --retry-delay 20 --retry-all-errors --max-time 20 -o /dev/null https://www.fundy.uz/
+      - name: Database answers
+        # The publishable key is public (it ships in the website); it only reads what row level security allows.
+        env:
+          KEY: sb_publishable_IJLCI47EVH76XlO7noPT9w_zVf5yuzp
+        run: curl -fsS --retry 3 --retry-delay 20 --retry-all-errors --max-time 20 -o /dev/null -H "apikey: $KEY" "https://fjhywrgtexzpbwimfhyd.supabase.co/rest/v1/projects?select=slug&limit=1"
