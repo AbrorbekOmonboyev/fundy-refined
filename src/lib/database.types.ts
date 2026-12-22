@@ -1285,6 +1285,15 @@ export type Database = {
         Args: { p_milestone_id: string }
         Returns: undefined
       }
+      admin_people: {
+        Args: { p_ids: string[] }
+        Returns: {
+          full_name: string
+          id: string
+          is_blocked: boolean
+          role: Database["public"]["Enums"]["app_role"]
+        }[]
+      }
       admin_list_users: {
         Args: { p_limit?: number; p_offset?: number; p_search?: string }
         Returns: {
@@ -1419,6 +1428,10 @@ export type Database = {
         Returns: boolean
       }
       mark_all_notifications_read: { Args: never; Returns: number }
+      my_profile: {
+        Args: never
+        Returns: Database["public"]["Tables"]["profiles"]["Row"][]
+      }
       pay_pledge: {
         Args: {
           p_contribution_id: string

@@ -23,7 +23,7 @@ export function AdminPage() {
     void Promise.all([
       count(supabase.from('projects').select('*', { count: 'exact', head: true }).eq('status', 'pending_review')),
       count(supabase.from('projects').select('*', { count: 'exact', head: true }).eq('status', 'active')),
-      count(supabase.from('profiles').select('*', { count: 'exact', head: true })),
+      count(supabase.from('profiles').select('id', { count: 'exact', head: true })),
       count(supabase.from('comments').select('*', { count: 'exact', head: true }).eq('is_hidden', true)),
     ]).then(([pending, live, users, hiddenComments]) => setCounts({ pending, live, users, hiddenComments }));
   }, []);

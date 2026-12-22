@@ -133,7 +133,7 @@ export async function listReports(status: ReportStatus | 'all'): Promise<AdminRe
           .select('id, slug, original_language, project_translations ( language, title )')
           .in('id', projectIds)
       : none,
-    userIds.length ? db().from('profiles').select('id, full_name, is_blocked, role').in('id', userIds) : none,
+    userIds.length ? db().rpc('admin_people', { p_ids: userIds }) : none,
   ]);
   for (const result of [comments, updates, projects, people]) fail(result.error);
 
