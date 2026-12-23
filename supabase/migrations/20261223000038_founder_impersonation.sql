@@ -87,16 +87,21 @@ create or replace function private.can_remove_file(p_bucket text, p_name text)
 returns boolean
 language sql stable security definer set search_path = ''
 as $$
+  -- Only the file owner's own projects count, so nobody can lock someone else's file.
+  with owned as (
+    select p.* from public.projects p
+    where p.owner_id::text = (storage.foldername(p_name))[1]
+  )
   select p_bucket not in ('project-images', 'project-documents')
     or not (
-      exists (select 1 from public.projects p
+      exists (select 1 from owned p
               where p.status not in ('draft', 'changes_requested')
                 and (p.cover_image_path = p_name or p.id::text = (storage.foldername(p_name))[2]))
-      or exists (select 1 from public.reward_tiers r join public.projects p on p.id = r.project_id
+      or exists (select 1 from public.reward_tiers r join owned p on p.id = r.project_id
                  where p.status not in ('draft', 'changes_requested') and p_name = any (r.image_paths))
-      or exists (select 1 from public.project_documents d join public.projects p on p.id = d.project_id
+      or exists (select 1 from public.project_documents d join owned p on p.id = d.project_id
                  where p.status not in ('draft', 'changes_requested') and d.storage_path = p_name)
-      or exists (select 1 from public.milestones m
+      or exists (select 1 from public.milestones m join owned p on p.id = m.project_id
                  where m.status <> 'pending' and p_name = any (m.receipt_paths))
     );
 $$;
