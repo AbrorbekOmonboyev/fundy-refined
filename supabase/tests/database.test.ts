@@ -3215,3 +3215,182 @@ describe('Investment rules (security audit batch 7)', () => {
     assert.equal(changed.length, 0);
   });
 });
+
+describe('smaller leaks (security audit batch 8)', () => {
+  async function liveDonation(ownerName: string) {
+    const ownerId = await createUser(db, ownerName);
+    const id = await createDraft(ownerId, `${ownerName.toLowerCase().replace(/ /g, '-')}-b8`);
+    await db.query(
+      `update public.projects set status = 'active', starts_at = now(), ends_at = now() + interval '20 days' where id = $1`,
+      [id],
+    );
+    return { ownerId, id };
+  }
+
+  test('deleting an account is checked first, admins keep theirs, and the audit log keeps names', async () => {
+    const quiet = await createUser(db, 'Quiet Visitor');
+    const [ok] = await as<{ blocker: string | null }>(
+      db,
+      user(quiet),
+      `select public.my_account_deletion_check() as blocker`,
+    );
+    assert.equal(ok.blocker, null);
+
+    const ada2 = await createUser(db, 'Second Admin', { admin: true });
+    const [adminCheck] = await as<{ blocker: string | null }>(
+      db,
+      user(ada2),
+      `select public.my_account_deletion_check() as blocker`,
+    );
+    assert.equal(adminCheck.blocker, 'account_is_admin');
+    await rejects(as(db, user(ada2), `select public.delete_my_account()`), /account_is_admin/);
+
+    await as(db, user(ada2), `select public.admin_set_user_blocked($1, true)`, [quiet]);
+    await as(db, user(ada2), `select public.admin_set_user_blocked($1, false)`, [quiet]);
+    // Demoted by another admin, the former admin may leave; their entries keep a name.
+    await db.query(`update public.profiles set role = 'member' where id = $1`, [ada2]);
+    await as(db, user(ada2), `select public.delete_my_account()`);
+    const { rows } = await db.query<{ actor_id: string | null; actor_label: string | null }>(
+      `select actor_id, actor_label from public.audit_log where action = 'user.set_blocked' and target_id = $1`,
+      [quiet],
+    );
+    assert.equal(rows.length, 2);
+    for (const r of rows) {
+      assert.equal(r.actor_id, null);
+      assert.match(r.actor_label ?? '', /Second Admin · .+@test\.local/);
+    }
+  });
+
+  test('the backer badge needs a real comment', async () => {
+    const { id } = await liveDonation('Badge Owner');
+    const giver = await createUser(db, 'Badge Giver');
+    const stranger = await createUser(db, 'Badge Stranger');
+    await as(db, user(giver), `select public.contribute($1, 100000, 'click')`, [id]);
+    const [real] = await as<{ id: string }>(
+      db,
+      user(giver),
+      `insert into public.comments (project_id, author_id, body) values ($1, $2, 'Glad to help') returning id`,
+      [id, giver],
+    );
+    const [mine] = await as<{ id: string }>(
+      db,
+      user(stranger),
+      `insert into public.comments (project_id, author_id, body) values ($1, $2, 'Nice') returning id`,
+      [id, stranger],
+    );
+    const badge = async (commentId: string, authorId: string) =>
+      (
+        await as<{ b: boolean }>(
+          db,
+          anon,
+          `select public.is_backer(jsonb_populate_record(null::public.comments,
+             jsonb_build_object('id', $1::uuid, 'project_id', $2::uuid, 'author_id', $3::uuid))) as b`,
+          [commentId, id, authorId],
+        )
+      )[0].b;
+    assert.equal(await badge(real.id, giver), true);
+    // A made-up comment can't ask about the giver: not a random id, not someone else's comment.
+    assert.equal(await badge(crypto.randomUUID(), giver), false);
+    assert.equal(await badge(mine.id, giver), false);
+  });
+
+  test('receipts are private until the stage report is approved', async () => {
+    const { ownerId, id } = await liveDonation('Receipt Owner');
+    const viewer = await createUser(db, 'Receipt Viewer');
+    const path = `${ownerId}/receipts/${id}/r1.jpg`;
+    await as(db, user(ownerId), `insert into storage.objects (bucket_id, name) values ('milestone-receipts', $1)`, [
+      path,
+    ]);
+    const [ms] = (
+      await db.query<{ id: string }>(
+        `select id from public.milestones where project_id = $1 order by position limit 1`,
+        [id],
+      )
+    ).rows;
+    await db.query(`update public.milestones set status = 'submitted', receipt_paths = array[$2] where id = $1`, [
+      ms.id,
+      path,
+    ]);
+    const sees = async (who: string) =>
+      (
+        await as<{ n: number }>(
+          db,
+          user(who),
+          `select count(*)::int as n from storage.objects where bucket_id = 'milestone-receipts' and name = $1`,
+          [path],
+        )
+      )[0].n;
+    assert.equal(await sees(ownerId), 1);
+    assert.equal(await sees(admin), 1);
+    assert.equal(await sees(viewer), 0);
+    // Listed in a submitted report, it can't be deleted.
+    await as(db, user(ownerId), `delete from storage.objects where bucket_id = 'milestone-receipts' and name = $1`, [
+      path,
+    ]);
+    assert.equal(await sees(ownerId), 1);
+
+    await db.query(`update public.milestones set status = 'approved' where id = $1`, [ms.id]);
+    assert.equal(await sees(viewer), 1);
+  });
+
+  test('image paths and feedback pages stay on Fundy', async () => {
+    const someone = await createUser(db, 'Path Tester');
+    for (const bad of [
+      'https://tracker.example/p.gif',
+      '//tracker.example/p.gif',
+      '/avatars/x.jpg',
+      'data:image/png,x',
+    ]) {
+      await rejects(
+        as(db, user(someone), `update public.profiles set avatar_path = $2 where id = $1`, [someone, bad]),
+        /profiles_avatar_is_fundy_file/,
+      );
+    }
+    for (const good of [`${someone}/avatar-1.jpg`, '/images/team/aziz.jpg', null]) {
+      await as(db, user(someone), `update public.profiles set avatar_path = $2 where id = $1`, [someone, good]);
+    }
+    await rejects(
+      db.query(`update public.reward_tiers set image_paths = array['https://x.example/a.png'] where false or true`),
+      /reward_tiers_images_are_fundy_files/,
+    );
+    await rejects(
+      as(
+        db,
+        anon,
+        `insert into public.page_feedback (page, kind, message) values (E'/\\t/evil.example', 'bug', 'Look here')`,
+      ),
+      /page_feedback_page_plain/,
+    );
+  });
+
+  test('a report keeps what was reported, and an edit after review reopens it', async () => {
+    const { id } = await liveDonation('Report Owner');
+    const writer = await createUser(db, 'Report Writer');
+    const reporter = await createUser(db, 'Report Filer');
+    const [c] = await as<{ id: string }>(
+      db,
+      user(writer),
+      `insert into public.comments (project_id, author_id, body) values ($1, $2, 'Send money to my card instead') returning id`,
+      [id, writer],
+    );
+    const [r] = await as<{ id: string; reported_text: string }>(
+      db,
+      user(reporter),
+      `insert into public.reports (reporter_id, target_type, target_id, reason) values ($1, 'comment', $2, 'scam') returning id, reported_text`,
+      [reporter, c.id],
+    );
+    assert.equal(r.reported_text, 'Send money to my card instead');
+
+    await as(db, user(writer), `update public.comments set body = 'Good luck!' where id = $1`, [c.id]);
+    await as(db, user(admin), `select public.admin_resolve_report($1, 'dismissed')`, [r.id]);
+    await as(db, user(writer), `update public.comments set body = 'Send money to my card instead' where id = $1`, [
+      c.id,
+    ]);
+    const { rows } = await db.query<{ status: string; reported_text: string }>(
+      `select status::text, reported_text from public.reports where id = $1`,
+      [r.id],
+    );
+    assert.equal(rows[0].status, 'open');
+    assert.equal(rows[0].reported_text, 'Send money to my card instead');
+  });
+});

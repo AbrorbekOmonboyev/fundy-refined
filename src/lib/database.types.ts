@@ -18,6 +18,7 @@ export type Database = {
         Row: {
           action: string
           actor_id: string | null
+          actor_label: string | null
           created_at: string
           details: Json
           id: number
@@ -27,6 +28,7 @@ export type Database = {
         Insert: {
           action: string
           actor_id?: string | null
+          actor_label?: string | null
           created_at?: string
           details?: Json
           id?: never
@@ -36,6 +38,7 @@ export type Database = {
         Update: {
           action?: string
           actor_id?: string | null
+          actor_label?: string | null
           created_at?: string
           details?: Json
           id?: never
@@ -1092,6 +1095,7 @@ export type Database = {
           details: string | null
           id: string
           reason: string
+          reported_text: string | null
           reporter_id: string
           resolved_at: string | null
           resolved_by: string | null
@@ -1104,6 +1108,7 @@ export type Database = {
           details?: string | null
           id?: string
           reason: string
+          reported_text?: string | null
           reporter_id: string
           resolved_at?: string | null
           resolved_by?: string | null
@@ -1116,6 +1121,7 @@ export type Database = {
           details?: string | null
           id?: string
           reason?: string
+          reported_text?: string | null
           reporter_id?: string
           resolved_at?: string | null
           resolved_by?: string | null
@@ -1436,6 +1442,7 @@ export type Database = {
         Returns: boolean
       }
       mark_all_notifications_read: { Args: never; Returns: number }
+      my_account_deletion_check: { Args: never; Returns: string }
       my_profile: {
         Args: never
         Returns: Database["public"]["Tables"]["profiles"]["Row"][]

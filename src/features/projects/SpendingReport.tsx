@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { formatMoney } from '@/lib/money';
-import { publicFileUrl } from '@/lib/supabase';
+import { useReceiptUrls } from '@/features/community/useReceiptUrls';
 
 type Props = {
   evidence: string | null;
@@ -14,6 +14,7 @@ type Props = {
  */
 export function SpendingReport({ evidence, spentAmount, receiptPaths }: Props) {
   const { t } = useTranslation();
+  const urls = useReceiptUrls(receiptPaths);
   if (!evidence && spentAmount === null && receiptPaths.length === 0) return null;
 
   return (
@@ -30,7 +31,7 @@ export function SpendingReport({ evidence, spentAmount, receiptPaths }: Props) {
       {receiptPaths.length > 0 && (
         <ul className="flex flex-wrap gap-2" aria-label={t('spending.receipts')}>
           {receiptPaths.map((path, i) => {
-            const url = publicFileUrl('project-images', path);
+            const url = urls[path];
             if (!url) return null;
             return (
               <li key={path}>

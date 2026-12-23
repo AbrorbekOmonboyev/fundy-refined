@@ -21,11 +21,27 @@ export const supabase: SupabaseClient<Database> | null = isSupabaseConfigured
     })
   : null;
 
-/** Public URL of a file in a public bucket. Paths starting with "/" are static files in /public. */
+/**
+ * Public URL of a file in a public bucket. Paths starting with "/images/" are the site's own
+ * static files. Anything else that looks like a link (another server, "//host", "data:") is
+ * ignored, so a stored path can never make visitors load images from someone else's server.
+ */
 export function publicFileUrl(bucket: 'project-images' | 'avatars', path: string | null | undefined): string | null {
   if (!path) return null;
-  if (path.startsWith('/') || path.startsWith('http')) return path;
+  // eslint-disable-next-line no-control-regex -- a hidden tab or newline must not reach the URL
+  if (path.startsWith('/images/') && !/[\\\u0000-\u001f]/.test(path)) return path;
+  if (/^(\/|\\|[a-z][a-z0-9+.-]*:)/i.test(path)) return null;
   return supabase ? supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl : null;
+}
+
+/** Same-site link for a stored page path ("/explore?q=…"), or "/" when it would leave the site. */
+export function sameSitePath(page: string): string {
+  try {
+    const url = new URL(page, window.location.origin);
+    return url.origin === window.location.origin ? url.pathname + url.search + url.hash : '/';
+  } catch {
+    return '/';
+  }
 }
 
 /**

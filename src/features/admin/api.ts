@@ -168,13 +168,14 @@ export type AuditEntry = {
   target_id: string;
   details: Record<string, unknown>;
   created_at: string;
+  actor_label: string | null;
   actor: { full_name: string } | null;
 };
 
 export async function listAudit(): Promise<AuditEntry[]> {
   const { data, error } = await db()
     .from('audit_log')
-    .select('id, action, target_type, target_id, details, created_at, actor:profiles ( full_name )')
+    .select('id, action, target_type, target_id, details, created_at, actor_label, actor:profiles ( full_name )')
     .order('id', { ascending: false })
     .limit(200)
     .returns<AuditEntry[]>();
