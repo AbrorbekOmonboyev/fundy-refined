@@ -142,7 +142,7 @@ declare
   v_actor uuid;
 begin
   if new.type::text not in ('new_comment', 'comment_reply', 'new_update', 'project_submitted',
-                            'content_reported', 'contact_message', 'page_feedback', 'user_signed_up') then
+                            'content_reported', 'contact_message', 'page_feedback') then
     return new;
   end if;
   v_actor := auth.uid();
