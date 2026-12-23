@@ -142,7 +142,11 @@
     "oneidExpired": "This OneID check has expired. Please start it again.",
     "oneidOtherAccount": "This OneID check was started from another Fundy account, so it wasn't saved here.",
     "identityInUse": "This person's identity is already confirmed on another Fundy account. Write to us if that's a mistake.",
-    "identityAlreadyConfirmed": "Your account already has a confirmed identity. Write to us if it needs to change."
+    "identityAlreadyConfirmed": "Your account already has a confirmed identity. Write to us if it needs to change.",
+    "campaignLimitReached": "This campaign has reached the limit for a person's first campaign, so it can't take more right now.",
+    "registrationNumberChanged": "The founder changed the registration number. Reload the page and check the new number.",
+    "registrationLocked": "The registration number is locked until investors' cards are charged. Contact support to change it.",
+    "projectNotEditable": "This project was submitted for review, so it can't be changed now."
   },
   "auth": {
     "fields": {
@@ -1119,7 +1123,8 @@
     "pledges_cancelled": "{{project}}: no company was registered in time, so pledges are cancelled. Nothing was taken",
     "pledges_unpaid": "{{project}}: {{amount}} in pledges wasn't paid in time and was removed",
     "pledges_charged_owner": "Investors' cards for {{project}} were charged",
-    "pledge_charge_failed": "Your card payment for {{project}} didn't go through. Please pay by {{date}}"
+    "pledge_charge_failed": "Your card payment for {{project}} didn't go through. Please pay by {{date}}",
+    "pledges_stopped": "{{project}}: Fundy stopped this campaign, so pledges are cancelled. Nothing was taken"
   },
   "content": {
     "updated": "Last updated: {{date}}",

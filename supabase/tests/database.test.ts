@@ -2425,10 +2425,13 @@ describe('Musharakah: pledge now, pay after registration', () => {
 
   test('an admin confirms the MChJ; cards are charged the day after the registration deadline', async () => {
     await rejects(
-      as(db, user(admin), `select public.admin_confirm_registration($1)`, [projectId]),
+      as(db, user(admin), `select public.admin_confirm_registration($1, 'MChJ 312345678')`, [projectId]),
       /registration_number_missing/,
     );
-    await rejects(as(db, user(bob), `select public.admin_confirm_registration($1)`, [projectId]), /admin|permission/);
+    await rejects(
+      as(db, user(bob), `select public.admin_confirm_registration($1, 'MChJ 312345678')`, [projectId]),
+      /admin|permission/,
+    );
     await as(
       db,
       user(sardor),
@@ -2442,7 +2445,7 @@ describe('Musharakah: pledge now, pay after registration', () => {
       [admin, projectId],
     );
     assert.equal(told.length, 1, 'admins hear that the company number was added');
-    await as(db, user(admin), `select public.admin_confirm_registration($1)`, [projectId]);
+    await as(db, user(admin), `select public.admin_confirm_registration($1, 'MChJ 312345678')`, [projectId]);
     assert.equal((await project(projectId)).organizer_type, 'mchj');
     const { rows } = await db.query<{ ok: boolean }>(
       `select charge_at = registration_due_at + interval '1 day' as ok from public.projects where id = $1`,
@@ -2511,7 +2514,7 @@ describe('Musharakah: pledge now, pay after registration', () => {
     await as(db, user(carol), `select public.contribute($1, 3000000, 'click')`, [id]);
     await endNow(id);
     await close();
-    await as(db, user(admin), `select public.admin_confirm_registration($1)`, [id]);
+    await as(db, user(admin), `select public.admin_confirm_registration($1, 'MChJ 312345678')`, [id]);
     await db.query(
       `update public.contributions set charge_authorized_at = null where project_id = $1 and backer_id = $2`,
       [id, carol],
@@ -3024,5 +3027,180 @@ describe('OneID safety (security audit batch 6)', () => {
       [person],
     );
     assert.equal(audit.rows[0].reason, 'Wrong person');
+  });
+});
+
+describe('Investment rules (security audit batch 7)', () => {
+  let rustam: string; // runs investment raises
+  let pledger: string; // makes a pledge that is never paid
+  const close = () => db.query(`select private.close_ended_projects()`);
+  const state = async (id: string) =>
+    (
+      await db.query<{ status: string; raised: string; ends_at: string; confirmed_number: string | null }>(
+        `select status::text, raised_amount::text as raised, ends_at, registration_number_confirmed as confirmed_number
+         from public.projects where id = $1`,
+        [id],
+      )
+    ).rows[0];
+  const pledges = async (id: string) =>
+    (
+      await db.query<{ status: string }>(
+        `select status::text from public.contributions where project_id = $1 order by created_at`,
+        [id],
+      )
+    ).rows.map(r => r.status);
+  async function liveRaise(slug: string) {
+    const id = await createDraft(rustam, slug, { model: 'equity', organizer: 'individual' });
+    await as(
+      db,
+      user(rustam),
+      `insert into public.equity_terms (project_id, contract_type, investor_profit_share_pct, min_investment, distribution_schedule, exit_horizon_years) values ($1, 'musharakah', 20, 1000000, 'quarterly', 5)`,
+      [id],
+    );
+    await as(db, user(rustam), `select public.submit_project($1)`, [id]);
+    await evaluateAndApprove(id);
+    return id;
+  }
+
+  before(async () => {
+    rustam = await createUser(db, 'Rustam Raise');
+    pledger = await createUser(db, 'Pledge Only');
+    await as(db, user(rustam), `insert into public.founder_profiles (user_id, display_name) values ($1, 'Rustam')`, [
+      rustam,
+    ]);
+  });
+
+  test('the cart is refused on donation and investment projects', async () => {
+    const raise = await liveRaise('b7-cart-raise');
+    await rejects(
+      as(db, user(bob), `select public.contribute_cart($1, '[]'::jsonb, 5000000, 'click')`, [raise]),
+      /rewards_not_available/,
+    );
+    const donation = await createDraft(alice, 'b7-cart-donation');
+    await as(db, user(alice), `select public.submit_project($1)`, [donation]);
+    await evaluateAndApprove(donation);
+    await rejects(
+      as(db, user(bob), `select public.contribute_cart($1, '[]'::jsonb, 5000000, 'click')`, [donation]),
+      /rewards_not_available/,
+    );
+  });
+
+  test('blocking a backer drops their unpaid pledge, and a raise it closed early reopens', async () => {
+    const id = await liveRaise('b7-reopen');
+    const planned = (await state(id)).ends_at;
+    await as(db, user(pledger), `select public.contribute($1, 10000000, 'click')`, [id]);
+    assert.equal((await state(id)).status, 'funded', 'one pledge closed the raise at its goal');
+
+    await as(db, user(admin), `select public.admin_set_user_blocked($1, true)`, [pledger]);
+    const after = await state(id);
+    assert.equal(after.status, 'active');
+    assert.equal(after.raised, '0');
+    assert.equal(new Date(after.ends_at).getTime(), new Date(planned).getTime(), 'back to its planned end');
+    assert.deepEqual(await pledges(id), ['cancelled']);
+    await as(db, user(bob), `select public.contribute($1, 4000000, 'click')`, [id]);
+    await as(db, user(admin), `select public.admin_set_user_blocked($1, false)`, [pledger]);
+  });
+
+  test('a raise that falls short after its planned end ends, and its other pledges are cancelled', async () => {
+    const id = await liveRaise('b7-short');
+    await as(db, user(bob), `select public.contribute($1, 6000000, 'click')`, [id]);
+    await as(db, user(pledger), `select public.contribute($1, 4000000, 'click')`, [id]);
+    assert.equal((await state(id)).status, 'funded');
+    await db.query(`update public.projects set goal_closed_from = now() - interval '1 minute' where id = $1`, [id]);
+
+    await as(db, user(admin), `select public.admin_set_user_blocked($1, true)`, [pledger]);
+    assert.equal((await state(id)).status, 'unsuccessful');
+    assert.deepEqual(await pledges(id), ['cancelled', 'cancelled']);
+    await as(db, user(admin), `select public.admin_set_user_blocked($1, false)`, [pledger]);
+  });
+
+  test('the company check needs the number the admin saw, and that number is locked until charge day', async () => {
+    const id = await liveRaise('b7-registration');
+    await as(db, user(bob), `select public.contribute($1, 10000000, 'click')`, [id]);
+    await as(
+      db,
+      user(rustam),
+      `update public.founder_profiles set registration_number = 'MChJ 300000001' where user_id = $1`,
+      [rustam],
+    );
+    await rejects(
+      as(db, user(admin), `select public.admin_confirm_registration($1, 'MChJ 300000002')`, [id]),
+      /registration_number_changed/,
+    );
+    await as(db, user(admin), `select public.admin_confirm_registration($1, ' MChJ 300000001 ')`, [id]);
+    assert.equal((await state(id)).confirmed_number, 'MChJ 300000001');
+
+    await rejects(
+      as(db, user(rustam), `update public.founder_profiles set registration_number = 'MChJ 999' where user_id = $1`, [
+        rustam,
+      ]),
+      /registration_locked/,
+    );
+    // Other profile details can still change.
+    await as(db, user(rustam), `update public.founder_profiles set bio = 'Still building' where user_id = $1`, [
+      rustam,
+    ]);
+  });
+
+  test('charge day waits without an identity, and blocking the founder ends raises waiting to charge', async () => {
+    const id = await liveRaise('b7-charge');
+    await as(db, user(bob), `select public.contribute($1, 10000000, 'click')`, [id]);
+    await as(db, user(admin), `select public.admin_confirm_registration($1, 'MChJ 300000001')`, [id]);
+    await db.query(`update public.projects set charge_at = now() - interval '1 minute' where id = $1`, [id]);
+
+    await db.query(`delete from public.founder_identities where user_id = $1`, [rustam]);
+    await close();
+    assert.deepEqual(await pledges(id), ['pledged'], 'no card is charged while the identity is missing');
+    await confirmIdentity(rustam);
+
+    await as(db, user(admin), `select public.admin_set_user_blocked($1, true)`, [rustam]);
+    assert.equal((await state(id)).status, 'unsuccessful');
+    assert.deepEqual(await pledges(id), ['cancelled']);
+    const told = await as(
+      db,
+      user(bob),
+      `select 1 from public.notifications where user_id = $1 and type = 'pledges_cancelled' and data->>'reason' = 'founder_blocked' and data->>'project_id' = $2`,
+      [bob, id],
+    );
+    assert.equal(told.length, 1, 'backers hear that the campaign was stopped');
+    await close();
+    assert.deepEqual(await pledges(id), ['cancelled']);
+    await as(db, user(admin), `select public.admin_set_user_blocked($1, false)`, [rustam]);
+  });
+
+  test("a person's first campaigns share the limit, and the money raised stops at it", async () => {
+    const nodira = await createUser(db, 'Nodira First');
+    await as(db, user(nodira), `insert into public.founder_profiles (user_id, display_name) values ($1, 'Nodira')`, [
+      nodira,
+    ]);
+    const first = await createDraft(nodira, 'b7-first-a', { target: 60_000_000 });
+    const second = await createDraft(nodira, 'b7-first-b', { target: 50_000_000 });
+    await db.query(`update private.settings set value = 'true' where key = 'donation_only'`);
+    try {
+      await as(db, user(nodira), `select public.submit_project($1)`, [first]);
+      await rejects(as(db, user(nodira), `select public.submit_project($1)`, [second]), /individual_cap_exceeded/);
+    } finally {
+      await db.query(`update private.settings set value = 'false' where key = 'donation_only'`);
+    }
+    await evaluateAndApprove(first);
+    await as(db, user(bob), `select public.contribute($1, 90000000, 'click')`, [first]);
+    await rejects(
+      as(db, user(carol), `select public.contribute($1, 20000000, 'click')`, [first]),
+      /campaign_limit_reached/,
+    );
+    await as(db, user(carol), `select public.contribute($1, 10000000, 'click')`, [first]);
+  });
+
+  test('owners can still edit drafts, and nothing once the project is submitted', async () => {
+    const id = await createDraft(alice, 'b7-edit');
+    await as(db, user(alice), `update public.projects set location = 'Samarkand' where id = $1`, [id]);
+    await as(db, user(alice), `select public.submit_project($1)`, [id]);
+    const changed = await as(
+      db,
+      user(alice),
+      `update public.projects set target_amount = 99000000 where id = $1 returning id`,
+      [id],
+    );
+    assert.equal(changed.length, 0);
   });
 });

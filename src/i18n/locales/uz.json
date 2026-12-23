@@ -142,7 +142,11 @@
     "oneidExpired": "OneID tekshiruvi muddati tugadi. Qaytadan boshlang.",
     "oneidOtherAccount": "Bu OneID tekshiruvi boshqa Fundy hisobidan boshlangan, shuning uchun bu yerda saqlanmadi.",
     "identityInUse": "Bu shaxs boshqa Fundy hisobida allaqachon tasdiqlangan. Agar bu xato boʻlsa, bizga yozing.",
-    "identityAlreadyConfirmed": "Hisobingizda shaxs allaqachon tasdiqlangan. Uni oʻzgartirish kerak boʻlsa, bizga yozing."
+    "identityAlreadyConfirmed": "Hisobingizda shaxs allaqachon tasdiqlangan. Uni oʻzgartirish kerak boʻlsa, bizga yozing.",
+    "campaignLimitReached": "Bu yigʻim shaxsning birinchi kampaniyasi uchun belgilangan chegaraga yetdi, hozircha yangi hissa qabul qilinmaydi.",
+    "registrationNumberChanged": "Asoschi roʻyxatdan oʻtish raqamini oʻzgartirdi. Sahifani yangilab, yangi raqamni tekshiring.",
+    "registrationLocked": "Investorlar kartasidan pul yechilmaguncha roʻyxatdan oʻtish raqamini oʻzgartirib boʻlmaydi. Qoʻllab-quvvatlash xizmatiga yozing.",
+    "projectNotEditable": "Loyiha tekshiruvga yuborilgan, hozir uni oʻzgartirib boʻlmaydi."
   },
   "auth": {
     "fields": {
@@ -1119,7 +1123,8 @@
     "pledges_cancelled": "{{project}}: kompaniya oʻz vaqtida ochilmadi, vaʼdalar bekor qilindi. Hech qanday pul olinmagan",
     "pledges_unpaid": "{{project}}: {{amount}} vaʼda oʻz vaqtida toʻlanmadi va chiqarib tashlandi",
     "pledges_charged_owner": "{{project}} sarmoyadorlari kartasidan pul yechildi",
-    "pledge_charge_failed": "{{project}} uchun kartangizdan toʻlov oʻtmadi. Iltimos, {{date}} gacha toʻlang"
+    "pledge_charge_failed": "{{project}} uchun kartangizdan toʻlov oʻtmadi. Iltimos, {{date}} gacha toʻlang",
+    "pledges_stopped": "{{project}}: Fundy bu kampaniyani toʻxtatdi, vaʼdalar bekor qilindi. Hech qanday pul olinmagan"
   },
   "content": {
     "updated": "Oxirgi yangilanish: {{date}}",

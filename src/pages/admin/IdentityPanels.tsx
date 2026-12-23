@@ -115,7 +115,7 @@ export function RegistrationPanel({ draft }: { draft: Draft }) {
     setBusy(true);
     setError(null);
     try {
-      await confirmRegistration(p.id);
+      await confirmRegistration(p.id, number ?? '');
       await queryClient.invalidateQueries({ queryKey: ['admin'] });
     } catch (e) {
       setError(t(errorKey(e)));

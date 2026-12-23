@@ -209,6 +209,14 @@ export async function unverifyFund(projectId: string) {
 }
 
 /** The founder registered an MChJ: investors are asked to pay their pledges within 7 days. */
-export async function confirmRegistration(projectId: string) {
-  fail((await db().rpc('admin_confirm_registration', { p_project_id: projectId })).error);
+/** Confirms the company check for the registration number the admin was shown. */
+export async function confirmRegistration(projectId: string, registrationNumber: string) {
+  fail(
+    (
+      await db().rpc('admin_confirm_registration', {
+        p_project_id: projectId,
+        p_registration_number: registrationNumber,
+      })
+    ).error,
+  );
 }

@@ -216,6 +216,7 @@ const DETAIL_COLUMNS = `
     )},
   owner_id, min_contribution, allow_addons_only, starts_at,
   pay_after_registration, registration_due_at, registration_confirmed_at, pledge_payment_due_at, charge_at,
+  registration_number_confirmed,
   budget_items ( id, position, category, description, amount ),
   milestones ( id, position, title, description, target_label, release_percent, status, evidence, spent_amount, receipt_paths, approved_at ),
   reward_tiers ( id, position, title, description, amount, items, estimated_delivery, quantity_limit, claimed_count,
@@ -231,6 +232,7 @@ type DetailRow = Omit<CardRow, 'evaluations' | 'owner'> & {
   min_contribution: number;
   allow_addons_only: boolean;
   starts_at: string | null;
+  registration_number_confirmed: string | null;
   evaluations: Tables['evaluations']['Row'] | null;
 } & PledgeDates & {
     owner: {
@@ -304,6 +306,8 @@ export type ProjectDetail = ProjectCardData &
     ownerId: string;
     minContribution: number;
     allowAddonsOnly: boolean;
+    /** The company number an admin checked (pay-after-registration raises). */
+    registrationNumberConfirmed: string | null;
     startsAt: string | null;
     evaluation: Tables['evaluations']['Row'] | null;
     founder: Tables['founder_profiles']['Row'] | null;
@@ -348,6 +352,7 @@ export async function getProject(slug: string): Promise<ProjectDetail | null> {
     ownerId: data.owner_id,
     minContribution: data.min_contribution,
     allowAddonsOnly: data.allow_addons_only,
+    registrationNumberConfirmed: data.registration_number_confirmed,
     startsAt: data.starts_at,
     ...toPayLater(data),
     evaluation: data.evaluations?.is_published ? data.evaluations : null,
