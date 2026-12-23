@@ -125,10 +125,11 @@ export function ChecksList({ project }: { project: ProjectDetail }) {
   if (project.founderVerified) items.push({ Icon: BadgeCheck, text: t('project.checks.identity') });
   if (project.verifiedFund !== null)
     items.push({ Icon: BadgeCheck, text: t('project.checks.verifiedFund', { number: project.verifiedFund }) });
-  if (project.founder?.registration_number && project.verifiedFund === null)
+  // Only a number an admin checked, never the one the founder typed in.
+  if (project.registrationNumberConfirmed && project.verifiedFund === null)
     items.push({
       Icon: FileText,
-      text: t('project.checks.registration', { number: project.founder.registration_number }),
+      text: t('project.checks.registration', { number: project.registrationNumberConfirmed }),
     });
   if (project.budget.length > 0)
     items.push({ Icon: ListChecks, text: t('project.checks.budget', { count: project.budget.length }) });

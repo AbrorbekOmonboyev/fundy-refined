@@ -158,7 +158,9 @@ export function useNotificationView() {
         text:
           n.data.reason === 'not_paid'
             ? t('notifications.pledges_unpaid', { project: title, amount })
-            : t('notifications.pledges_cancelled', { project: title }),
+            : n.data.reason === 'founder_blocked'
+              ? t('notifications.pledges_stopped', { project: title })
+              : t('notifications.pledges_cancelled', { project: title }),
         to: n.data.reason === 'not_paid' ? paths.founderDashboard : paths.backerDashboard,
       },
       content_reported: { text: t('notifications.content_reported'), to: paths.adminReports },

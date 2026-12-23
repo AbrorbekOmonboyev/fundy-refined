@@ -926,6 +926,8 @@ export type Database = {
           id: string
           fund_registration_number: string | null
           fund_verified_at: string | null
+          goal_closed_from: string | null
+          registration_number_confirmed: string | null
           is_demo: boolean
           is_featured: boolean
           location: string | null
@@ -963,6 +965,8 @@ export type Database = {
           id?: string
           fund_registration_number?: string | null
           fund_verified_at?: string | null
+          goal_closed_from?: string | null
+          registration_number_confirmed?: string | null
           is_demo?: boolean
           is_featured?: boolean
           location?: string | null
@@ -1000,6 +1004,8 @@ export type Database = {
           id?: string
           fund_registration_number?: string | null
           fund_verified_at?: string | null
+          goal_closed_from?: string | null
+          registration_number_confirmed?: string | null
           is_demo?: boolean
           is_featured?: boolean
           location?: string | null
@@ -1396,7 +1402,7 @@ export type Database = {
         Returns: undefined
       }
       admin_confirm_registration: {
-        Args: { p_project_id: string }
+        Args: { p_project_id: string; p_registration_number: string }
         Returns: undefined
       }
       admin_verify_founder: {
