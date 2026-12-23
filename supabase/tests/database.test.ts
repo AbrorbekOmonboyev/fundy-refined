@@ -3422,5 +3422,15 @@ describe('smaller leaks (security audit batch 8)', () => {
       [lateFiler, c.id],
     );
     assert.equal(late.reported_text, null);
+
+    // Nor the name of a member whose profile is private.
+    const quietOne = await createUser(db, 'Private Person');
+    const [person] = await as<{ reported_text: string | null }>(
+      db,
+      user(lateFiler),
+      `insert into public.reports (reporter_id, target_type, target_id, reason) values ($1, 'user', $2, 'spam') returning reported_text`,
+      [lateFiler, quietOne],
+    );
+    assert.equal(person.reported_text, null);
   });
 });

@@ -219,7 +219,8 @@ begin
                          from public.projects p
                          join public.project_translations t on t.project_id = p.id and t.language = p.original_language
                          where p.id = new.target_id and private.can_view_project(p.id))
-    when 'user' then (select full_name from public.profiles where id = new.target_id)
+    when 'user' then (select full_name from public.profiles
+                      where id = new.target_id and private.can_view_profile(new.target_id))
   end, 20000);
   return new;
 end;
