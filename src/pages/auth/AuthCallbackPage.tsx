@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, Navigate, useSearchParams } from 'react-router';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import type { EmailOtpType } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
@@ -7,7 +7,7 @@ import { useAuth } from '@/features/auth/AuthContext';
 import { safeNext } from '@/features/auth/redirects';
 import { errorKey } from '@/features/auth/errors';
 import { paths } from '@/app/routes';
-import { Alert, AuthCard, PageSpinner } from '@/components/ui';
+import { Alert, AuthCard, Button, PageSpinner } from '@/components/ui';
 
 /**
  * Where links in emails (and Google sign-in) land.
@@ -16,12 +16,18 @@ import { Alert, AuthCard, PageSpinner } from '@/components/ui';
  * checked with verifyOtp(), they work on any device — request on a computer, open on a phone.
  * Google sign-in brings ?code=…, exchanged for a session in the same browser.
  * If no session appears, this page asks Supabase for the exact reason and explains it.
+ *
+ * An email link signs in whichever account it was made for, so someone could send a
+ * signed-out visitor a link to their own account. After an email link, the page names the
+ * account and asks before going on.
  */
 export function AuthCallbackPage() {
   const { t } = useTranslation();
   const [params] = useSearchParams();
-  const { loading, user } = useAuth();
+  const navigate = useNavigate();
+  const { loading, user, signOut } = useAuth();
   const [failure, setFailure] = useState<string | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
   const tried = useRef(false);
 
   // Errors Supabase put in the link itself (?error_code=… or #error_code=…).
@@ -30,6 +36,7 @@ export function AuthCallbackPage() {
   const code = params.get('code');
   const tokenHash = params.get('token_hash');
   const otpType = params.get('type') as EmailOtpType | null;
+  const viaEmailLink = !!(tokenHash && otpType);
 
   useEffect(() => {
     if (urlError || user || loading || tried.current) return;
@@ -57,6 +64,24 @@ export function AuthCallbackPage() {
     return () => window.clearTimeout(id);
   }, [user, failure, urlError, t]);
 
+  if (user && !loading && viaEmailLink && !confirmed) {
+    return (
+      <AuthCard title={t('auth.callback.confirmTitle')}>
+        <p className="text-sm text-slate-600">{t('auth.callback.confirmBody', { email: user.email ?? '' })}</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Button onClick={() => setConfirmed(true)}>{t('auth.callback.confirmContinue')}</Button>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              void signOut().then(() => navigate(paths.login, { replace: true }));
+            }}
+          >
+            {t('auth.callback.confirmNotMe')}
+          </Button>
+        </div>
+      </AuthCard>
+    );
+  }
   if (user && !loading) return <Navigate to={safeNext(params.get('next'))} replace />;
 
   const message = urlError

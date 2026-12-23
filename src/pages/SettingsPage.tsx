@@ -36,6 +36,8 @@ export function SettingsPage() {
   usePageMeta(t('settings.title'));
   const navigate = useNavigate();
   const { user, profile, refreshProfile, signOut } = useAuth();
+  // Accounts made with Google only have no password yet: nothing to ask for.
+  const hasPassword = !!user?.identities?.some(identity => identity.provider === 'email');
   const { options: regionOptions } = useRegions();
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -48,9 +50,10 @@ export function SettingsPage() {
   const [uploading, setUploading] = useState(false);
 
   // Password
+  const [currentPassword, setCurrentPassword] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [passwordErrors, setPasswordErrors] = useState<{ password?: string; confirm?: string }>({});
+  const [passwordErrors, setPasswordErrors] = useState<{ current?: string; password?: string; confirm?: string }>({});
   const [passwordFeedback, setPasswordFeedback] = useState<Feedback>(null);
   const [savingPassword, setSavingPassword] = useState(false);
 
@@ -117,16 +120,22 @@ export function SettingsPage() {
     event.preventDefault();
     setPasswordFeedback(null);
     const found: typeof passwordErrors = {};
+    if (hasPassword && !currentPassword) found.current = t('validation.required');
     if (!isStrongPassword(password)) found.password = t('validation.password', { min: PASSWORD_MIN_LENGTH });
     if (confirm !== password) found.confirm = t('validation.passwordMatch');
     setPasswordErrors(found);
     if (Object.keys(found).length) return;
 
     setSavingPassword(true);
-    const { error } = await client.auth.updateUser({ password });
+    // Supabase checks current_password when "require current password" is on. It skips the
+    // check for password resets and for accounts that never had a password (Google only).
+    const { error } = await client.auth.updateUser(
+      hasPassword ? { password, current_password: currentPassword } : { password },
+    );
     setSavingPassword(false);
     if (error) setPasswordFeedback({ variant: 'error', text: t(errorKey(error)) });
     else {
+      setCurrentPassword('');
       setPassword('');
       setConfirm('');
       setPasswordFeedback({ variant: 'success', text: t('auth.reset.done') });
@@ -211,6 +220,16 @@ export function SettingsPage() {
 
       <Section title={t('settings.password')}>
         <form onSubmit={changePassword} noValidate className="space-y-4">
+          {hasPassword && (
+            <TextField
+              label={t('auth.fields.currentPassword')}
+              type="password"
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={e => setCurrentPassword(e.target.value)}
+              error={passwordErrors.current}
+            />
+          )}
           <TextField
             label={t('auth.fields.newPassword')}
             type="password"
