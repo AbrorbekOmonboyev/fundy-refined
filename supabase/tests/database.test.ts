@@ -182,8 +182,7 @@ describe('profiles', () => {
     const [profile] = await as<{ full_name: string; preferred_language: string }>(
       db,
       user(bob),
-      `select full_name, preferred_language from public.profiles where id = $1`,
-      [bob],
+      `select full_name, preferred_language from public.my_profile()`,
     );
     assert.equal(profile.full_name, 'Bob Backer');
     assert.equal(profile.preferred_language, 'en');
@@ -1315,14 +1314,80 @@ describe('public browsing', () => {
   });
 });
 
+describe('private profiles (security audit batch 1)', () => {
+  test('others see only name, photo and city; never role or blocked flag', async () => {
+    const [{ id: liveOwner }] = await as<{ id: string }>(
+      db,
+      owner,
+      `select owner_id as id from public.projects where status = 'active' limit 1`,
+    );
+    const rows = await as(db, anon, `select id, full_name, avatar_path, city from public.profiles where id = $1`, [
+      liveOwner,
+    ]);
+    assert.equal(rows.length, 1, 'a public project owner is still listed');
+    for (const column of ['role', 'is_blocked', 'region_id', 'preferred_language', 'onboarded_at', 'created_at']) {
+      await rejects(as(db, anon, `select ${column} from public.profiles`), /permission denied/);
+      await rejects(as(db, user(bob), `select ${column} from public.profiles`), /permission denied/);
+    }
+    await rejects(as(db, anon, `select * from public.profiles`), /permission denied/);
+  });
+
+  test('my_profile() returns only your own full profile', async () => {
+    const mine = await as<{ id: string; role: string }>(db, user(bob), `select id, role from public.my_profile()`);
+    assert.deepEqual(mine, [{ id: bob, role: 'member' }]);
+    await rejects(as(db, anon, `select * from public.my_profile()`), /permission denied/);
+  });
+
+  test('admin_people() is for admins only', async () => {
+    await rejects(as(db, user(bob), `select * from public.admin_people(array[$1]::uuid[])`, [alice]), /admin/);
+    const [person] = await as<{ id: string; is_blocked: boolean; role: string }>(
+      db,
+      user(admin),
+      `select id, is_blocked, role from public.admin_people(array[$1]::uuid[])`,
+      [admin],
+    );
+    assert.deepEqual(person, { id: admin, is_blocked: false, role: 'admin' });
+  });
+
+  test('founder details need a public project, a comment is not enough', async () => {
+    const dina = await createUser(db, 'Dina Commenter');
+    await as(db, user(dina), `insert into public.founder_profiles (user_id, display_name) values ($1, 'Dina Co')`, [
+      dina,
+    ]);
+    const [{ id: liveId }] = await as<{ id: string }>(
+      db,
+      owner,
+      `select id from public.projects where status = 'active' limit 1`,
+    );
+    await as(db, user(dina), `insert into public.comments (project_id, author_id, body) values ($1, $2, 'Nice')`, [
+      liveId,
+      dina,
+    ]);
+    const seen = await as(db, anon, `select full_name from public.profiles where id = $1`, [dina]);
+    assert.equal(seen.length, 1, 'commenters stay visible by name');
+    const founder = await as(db, anon, `select display_name from public.founder_profiles where user_id = $1`, [dina]);
+    assert.equal(founder.length, 0, 'but not their founder details');
+    const own = await as(db, user(dina), `select display_name from public.founder_profiles where user_id = $1`, [dina]);
+    assert.equal(own.length, 1, 'founders still see their own details');
+
+    const [{ owner_id: liveOwner }] = await as<{ owner_id: string }>(
+      db,
+      owner,
+      `select owner_id from public.projects where id = $1`,
+      [liveId],
+    );
+    const pub = await as(db, anon, `select 1 from public.founder_profiles where user_id = $1`, [liveOwner]);
+    assert.equal(pub.length, 1, 'founders with a public project stay visible');
+  });
+});
+
 describe('accounts', () => {
   test('users can mark their welcome step as done', async () => {
     await as(db, user(bob), `update public.profiles set onboarded_at = now() where id = $1`, [bob]);
     const [p] = await as<{ onboarded_at: string | null }>(
       db,
       user(bob),
-      `select onboarded_at from public.profiles where id = $1`,
-      [bob],
+      `select onboarded_at from public.my_profile()`,
     );
     assert.ok(p.onboarded_at);
   });

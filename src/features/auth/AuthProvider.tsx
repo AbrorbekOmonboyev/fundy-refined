@@ -8,7 +8,8 @@ import { setCartOwner } from '@/features/cart/cart';
 
 async function fetchProfile(userId: string): Promise<Profile | null> {
   if (!supabase) return null;
-  const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
+  // Your own full profile; other people's role and flags are not readable (migration 37).
+  const { data, error } = await supabase.rpc('my_profile').eq('id', userId).maybeSingle();
   if (error) console.error('Could not load profile', error);
   return data ?? null;
 }
