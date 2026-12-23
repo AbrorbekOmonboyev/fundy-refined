@@ -1528,6 +1528,107 @@ describe('founder impersonation (security audit batch 2)', () => {
   });
 });
 
+describe('blocked means blocked (security audit batch 3)', () => {
+  const block = (id: string) => as(db, user(admin), `select public.admin_set_user_blocked($1, true)`, [id]);
+
+  test('a blocked user can no longer edit, delete, like, follow or upload', async () => {
+    const bek = await createUser(db, 'Bek Blocked');
+    await as(db, user(bek), `insert into public.founder_profiles (user_id, display_name) values ($1, 'Bek')`, [bek]);
+    const [{ id: liveId }] = await as<{ id: string }>(
+      db,
+      owner,
+      `select id from public.projects where status = 'active' limit 1`,
+    );
+    const [comment] = await as<{ id: string }>(
+      db,
+      user(bek),
+      `insert into public.comments (project_id, author_id, body) values ($1, $2, 'Pay me directly') returning id`,
+      [liveId, bek],
+    );
+    const [{ id: updateId }] = await as<{ id: string }>(db, owner, `select id from public.project_updates limit 1`);
+    await block(bek);
+
+    const changed = (sql: string, params: unknown[]) => as(db, user(bek), `${sql} returning 1`, params);
+    assert.equal(
+      (await changed(`update public.profiles set full_name = 'Fundy Support' where id = $1`, [bek])).length,
+      0,
+    );
+    assert.equal(
+      (await changed(`update public.founder_profiles set bio = 'Send money here' where user_id = $1`, [bek])).length,
+      0,
+    );
+    assert.equal((await changed(`delete from public.comments where id = $1`, [comment.id])).length, 0);
+    await rejects(
+      as(db, user(bek), `insert into public.update_likes (update_id, user_id) values ($1, $2)`, [updateId, bek]),
+      /row-level security/,
+    );
+    await rejects(
+      as(db, user(bek), `insert into public.follows (project_id, user_id) values ($1, $2)`, [liveId, bek]),
+      /row-level security/,
+    );
+    await rejects(
+      as(db, user(bek), `insert into storage.objects (bucket_id, name) values ('avatars', $1)`, [`${bek}/qr.png`]),
+      /row-level security/,
+    );
+  });
+
+  test('a blocked founder cannot get a project approved, withdraw it, report a stage or take donations', async () => {
+    const malika = await createUser(db, 'Malika Blocked');
+    await as(db, user(malika), `insert into public.founder_profiles (user_id, display_name) values ($1, 'Malika')`, [
+      malika,
+    ]);
+    const pendingId = await createDraft(malika, 'malika-pending');
+    await as(db, user(malika), `select public.submit_project($1)`, [pendingId]);
+    const liveId = await createDraft(malika, 'malika-live');
+    await db.query(
+      `update public.projects set status = 'active', starts_at = now(), ends_at = now() + interval '20 days' where id = $1`,
+      [liveId],
+    );
+    const fundedId = await createDraft(malika, 'malika-funded');
+    await db.query(
+      `update public.projects set status = 'funded', starts_at = now() - interval '30 days', ends_at = now() - interval '1 day' where id = $1`,
+      [fundedId],
+    );
+    const [ms1, ms2] = await as<{ id: string }>(
+      db,
+      owner,
+      `select id from public.milestones where project_id = $1 order by position`,
+      [fundedId],
+    );
+    await db.query(`update public.milestones set status = 'submitted' where id = $1`, [ms2.id]);
+    await as(
+      db,
+      user(admin),
+      `select public.admin_save_evaluation($1, 16::smallint, 16::smallint, 16::smallint, 16::smallint, 16::smallint, 'moderate', 'Looks solid')`,
+      [pendingId],
+    );
+    await block(malika);
+
+    await rejects(
+      as(db, user(admin), `select public.admin_review_project($1, 'approve')`, [pendingId]),
+      /owner_blocked/,
+    );
+    await rejects(as(db, user(malika), `select public.withdraw_submission($1)`, [pendingId]), /account_blocked/);
+    await rejects(
+      as(
+        db,
+        user(malika),
+        `select public.submit_milestone($1, 'Bought the greenhouse equipment and paid the installers')`,
+        [ms1.id],
+      ),
+      /account_blocked/,
+    );
+    await rejects(
+      db.query(`update public.milestones set status = 'approved' where id = $1`, [ms2.id]),
+      /owner_blocked/,
+    );
+    await rejects(
+      as(db, user(bob), `select public.contribute($1, 100000, 'click')`, [liveId]),
+      /project_not_accepting_contributions/,
+    );
+  });
+});
+
 describe('accounts', () => {
   test('users can mark their welcome step as done', async () => {
     await as(db, user(bob), `update public.profiles set onboarded_at = now() where id = $1`, [bob]);

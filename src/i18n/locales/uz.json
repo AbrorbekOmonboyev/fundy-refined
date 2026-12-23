@@ -94,6 +94,7 @@
     "linkOtherBrowser": "Havola siz uni soʻragan brauzerdan boshqa brauzer yoki ilovada ochildi, shuning uchun tizimga kira olmadi. Havolani oʻsha brauzerda oching yoki parolingiz bilan kiring.",
     "signupDisabled": "Hozircha yangi roʻyxatdan oʻtish yopiq.",
     "blocked": "Bu hisob bloklangan. Qoʻllab-quvvatlash xizmatiga murojaat qiling.",
+    "ownerBlocked": "Bu loyiha asoschisi bloklangan, shuning uchun davom ettirib boʻlmaydi.",
     "accountHasActivity": "Bu hisobda hissalar yoki loyihalar bor, shuning uchun u moliyaviy hisobot uchun saqlanadi. Yopish uchun qoʻllab-quvvatlash xizmatiga murojaat qiling.",
     "notSignedIn": "Avval tizimga kiring.",
     "notConfigured": "Hisoblar hozircha mavjud emas: sayt maʼlumotlar bazasiga ulanmagan.",
