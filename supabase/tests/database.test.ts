@@ -2809,3 +2809,92 @@ describe('investment raises close at their goal', () => {
     );
   });
 });
+
+describe('accounts and login (security audit batch 5)', () => {
+  const linkCode = async (userId: string) =>
+    (await as<{ code: string }>(db, user(userId), `select public.telegram_link_token() as code`))[0].code;
+  const link = async (code: string, chat: number) =>
+    (await as<{ ok: boolean }>(db, owner, `select public.telegram_link_chat($1, $2) as ok`, [code, chat]))[0].ok;
+  const linked = async (userId: string) =>
+    (await as<{ ok: boolean }>(db, user(userId), `select public.telegram_status() as ok`))[0].ok;
+  const chatOwner = async (chat: number) =>
+    (await db.query<{ user_id: string }>(`select user_id from private.telegram_chats where chat_id = $1`, [chat]))
+      .rows[0]?.user_id;
+
+  test("a linked Telegram chat can't be moved to another account with someone else's code", async () => {
+    const victim = await createUser(db, 'Chat Victim');
+    const attacker = await createUser(db, 'Chat Attacker');
+    assert.equal(await link(await linkCode(victim), 2001), true);
+
+    // The victim presses Start on the attacker's link: refused, the chat stays the victim's.
+    const attackerCode = await linkCode(attacker);
+    assert.equal(await link(attackerCode, 2001), false);
+    assert.equal(await chatOwner(2001), victim);
+    assert.equal(await linked(attacker), false);
+    // The code wasn't used up: it still works for the attacker's own chat.
+    assert.equal(await link(attackerCode, 2002), true);
+
+    // Linking a new chat to the same account still works.
+    assert.equal(await link(await linkCode(victim), 2003), true);
+    assert.equal(await chatOwner(2003), victim);
+    assert.equal(await chatOwner(2001), undefined);
+    await db.query(`delete from private.telegram_chats where chat_id in (2001, 2002, 2003)`);
+  });
+
+  test('changing the password or email disconnects Telegram', async () => {
+    const person = await createUser(db, 'Chat Owner');
+    assert.equal(await link(await linkCode(person), 2101), true);
+    await db.query(`update auth.users set raw_user_meta_data = raw_user_meta_data where id = $1`, [person]);
+    assert.equal(await linked(person), true, 'other changes keep the link');
+
+    await db.query(`update auth.users set encrypted_password = 'new-hash' where id = $1`, [person]);
+    assert.equal(await linked(person), false);
+
+    assert.equal(await link(await linkCode(person), 2102), true);
+    const pendingCode = await linkCode(person);
+    await db.query(`update auth.users set email = 'changed-' || email where id = $1`, [person]);
+    assert.equal(await linked(person), false);
+    assert.equal(await link(pendingCode, 2103), false, 'unused codes are cancelled too');
+  });
+
+  test('a demoted or blocked admin loses the admin alerts, but keeps their own', async () => {
+    const alerts = async (userId: string) =>
+      (
+        await db.query<{ type: string }>(
+          `select type::text from public.notifications where user_id = $1 order by type`,
+          [userId],
+        )
+      ).rows.map(r => r.type);
+    for (const change of [`role = 'member'`, `is_blocked = true`]) {
+      const former = await createUser(db, 'Former Admin', { admin: true });
+      await db.query(`delete from public.notifications where user_id = $1`, [former]);
+      await db.query(
+        `insert into public.notifications (user_id, type, data) values
+           ($1, 'user_signed_up', '{"email": "someone@example.com"}'), ($1, 'page_feedback', '{}'),
+           ($1, 'contact_message', '{}'), ($1, 'content_reported', '{}'),
+           ($1, 'project_submitted', '{}'), ($1, 'milestone_submitted', '{}'), ($1, 'new_comment', '{}')`,
+        [former],
+      );
+      await db.query(`update public.profiles set full_name = 'Still Admin' where id = $1`, [former]);
+      assert.equal((await alerts(former)).length, 7, 'other profile edits change nothing');
+      await db.query(`update public.profiles set ${change} where id = $1`, [former]);
+      assert.deepEqual(await alerts(former), ['new_comment'], change);
+    }
+  });
+
+  test('deleting an account removes the "new user" alerts that name it', async () => {
+    const leaver = await createUser(db, 'Leaving User');
+    const named = async () =>
+      Number(
+        (
+          await db.query<{ n: string }>(
+            `select count(*) as n from public.notifications where type = 'user_signed_up' and data ->> 'user_id' = $1`,
+            [leaver],
+          )
+        ).rows[0].n,
+      );
+    assert.ok((await named()) >= 1, 'admins were told about the sign-up');
+    await db.query(`delete from auth.users where id = $1`, [leaver]);
+    assert.equal(await named(), 0);
+  });
+});

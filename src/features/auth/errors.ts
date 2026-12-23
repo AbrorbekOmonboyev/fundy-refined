@@ -14,6 +14,8 @@ const BY_CODE: Record<string, ErrorKey> = {
   email_exists: 'errors.userExists',
   weak_password: 'errors.weakPassword',
   same_password: 'errors.samePassword',
+  current_password_required: 'errors.currentPassword',
+  current_password_mismatch: 'errors.currentPassword',
   email_address_invalid: 'errors.invalidEmail',
   validation_failed: 'errors.invalidEmail',
   over_email_send_rate_limit: 'errors.rateLimit',

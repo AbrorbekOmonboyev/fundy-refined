@@ -78,7 +78,8 @@
     "name": "Ismingizni kiriting (kamida 2 ta belgi).",
     "password": "Kamida {{min}} ta belgi, harflar va raqamlar boʻlsin.",
     "passwordMatch": "Parollar bir xil emas.",
-    "terms": "Davom etish uchun shartlarga rozilik bildiring."
+    "terms": "Davom etish uchun shartlarga rozilik bildiring.",
+    "required": "Toʻldirish shart."
   },
   "errors": {
     "generic": "Xatolik yuz berdi. Qaytadan urinib koʻring.",
@@ -136,7 +137,8 @@
     "spentInvalid": "Sarflangan summani soʻmda kiriting, 0 yoki undan koʻp.",
     "amountAboveRemaining": "Maqsadgacha faqat {{left}} qoldi. Shuncha yoki kamroq summa kiriting.",
     "organizerNotOpen": "Hozircha roʻyxatdan oʻtgan fondlar va jismoniy shaxslar xayriya yigʻimlarini boshlashi mumkin. YaTT va kompaniyalar tez orada qoʻshiladi.",
-    "individualCap": "Shaxsning birinchi yigʻimi 100 mln soʻmgacha boʻlishi mumkin. Hisobotlari bilan yakunlangan yigʻimdan keyin kattaroq maqsad qoʻyishingiz mumkin."
+    "individualCap": "Shaxsning birinchi yigʻimi 100 mln soʻmgacha boʻlishi mumkin. Hisobotlari bilan yakunlangan yigʻimdan keyin kattaroq maqsad qoʻyishingiz mumkin.",
+    "currentPassword": "Joriy parol notoʻgʻri."
   },
   "auth": {
     "fields": {
@@ -144,7 +146,8 @@
       "password": "Parol",
       "fullName": "Toʻliq ism",
       "newPassword": "Yangi parol",
-      "confirmPassword": "Yangi parolni takrorlang"
+      "confirmPassword": "Yangi parolni takrorlang",
+      "currentPassword": "Joriy parol"
     },
     "login": {
       "title": "Fundyʼga kirish",
@@ -183,7 +186,11 @@
     },
     "callback": {
       "failedTitle": "Havola ishlamadi",
-      "confirmedHint": "Agar siz emailni tasdiqlayotgan boʻlsangiz, u allaqachon tasdiqlangan. Hozir kirishingiz mumkin."
+      "confirmedHint": "Agar siz emailni tasdiqlayotgan boʻlsangiz, u allaqachon tasdiqlangan. Hozir kirishingiz mumkin.",
+      "confirmTitle": "Bu sizning hisobingizmi?",
+      "confirmBody": "Siz {{email}} sifatida kirdingiz. Faqat bu oʻzingizning hisobingiz boʻlsa, davom eting.",
+      "confirmContinue": "Davom etish",
+      "confirmNotMe": "Bu mening hisobim emas"
     },
     "google": "Google orqali davom etish",
     "or": "yoki"
