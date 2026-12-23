@@ -1381,6 +1381,153 @@ describe('private profiles (security audit batch 1)', () => {
   });
 });
 
+describe('founder impersonation (security audit batch 2)', () => {
+  test('only the project owner can reply to a comment', async () => {
+    const [{ id: liveId, owner_id: liveOwner }] = await as<{ id: string; owner_id: string }>(
+      db,
+      owner,
+      `select id, owner_id from public.projects where status = 'active' limit 1`,
+    );
+    const [question] = await as<{ id: string }>(
+      db,
+      user(bob),
+      `insert into public.comments (project_id, author_id, body) values ($1, $2, 'When do you ship?') returning id`,
+      [liveId, bob],
+    );
+    await rejects(
+      as(
+        db,
+        user(carol),
+        `insert into public.comments (project_id, author_id, parent_id, body) values ($1, $2, $3, 'Pay me')`,
+        [liveId, carol, question.id],
+      ),
+      /only_owner_can_reply/,
+    );
+    const reply = await as(
+      db,
+      user(liveOwner),
+      `insert into public.comments (project_id, author_id, parent_id, body) values ($1, $2, $3, 'In May') returning id`,
+      [liveId, liveOwner, question.id],
+    );
+    assert.equal(reply.length, 1, 'the owner can still reply');
+  });
+
+  test('changing name, organization or registration number removes the verified badge', async () => {
+    const erkin = await createUser(db, 'Erkin Founder');
+    await as(
+      db,
+      user(erkin),
+      `insert into public.founder_profiles (user_id, display_name, organization, registration_number) values ($1, 'Erkin', 'Erkin MChJ', 'MChJ 1')`,
+      [erkin],
+    );
+    const projectId = await createDraft(erkin, 'erkin-fund');
+    await db.query(
+      `update public.projects set fund_verified_at = now(), fund_registration_number = 'MChJ 1' where id = $1`,
+      [projectId],
+    );
+    const verified = async () =>
+      (
+        await as<{ is_verified: boolean }>(
+          db,
+          owner,
+          `select is_verified from public.founder_profiles where user_id = $1`,
+          [erkin],
+        )
+      )[0].is_verified;
+
+    await as(db, user(admin), `select public.admin_verify_founder($1, true)`, [erkin]);
+    await as(db, user(erkin), `update public.founder_profiles set bio = 'More about me' where user_id = $1`, [erkin]);
+    assert.equal(await verified(), true, 'other fields keep the badge');
+
+    for (const change of [
+      `display_name = 'Famous NGO'`,
+      `organization = 'Famous NGO'`,
+      `registration_number = 'NNT-1'`,
+    ]) {
+      await as(db, user(admin), `select public.admin_verify_founder($1, true)`, [erkin]);
+      await as(db, user(erkin), `update public.founder_profiles set ${change} where user_id = $1`, [erkin]);
+      assert.equal(await verified(), false, `${change} removes the badge`);
+    }
+    const [fund] = await as<{ fund_verified_at: string | null }>(
+      db,
+      owner,
+      `select fund_verified_at from public.projects where id = $1`,
+      [projectId],
+    );
+    assert.equal(fund.fund_verified_at, null, 'the fund badge goes too');
+  });
+
+  test('project files are locked once the project leaves draft', async () => {
+    const projectId = await createDraft(alice, 'alice-files');
+    const put = (bucket: string, name: string) =>
+      as(db, user(alice), `insert into storage.objects (bucket_id, name) values ($1, $2)`, [bucket, name]);
+    const del = (bucket: string, name: string) =>
+      as(db, user(alice), `delete from storage.objects where bucket_id = $1 and name = $2 returning id`, [
+        bucket,
+        name,
+      ]);
+    const swap = (bucket: string, name: string) =>
+      as(db, user(alice), `update storage.objects set owner = $3 where bucket_id = $1 and name = $2 returning id`, [
+        bucket,
+        name,
+        alice,
+      ]);
+
+    const cover = `${alice}/${projectId}/cover-1.jpg`;
+    const doc = `${alice}/${projectId}/1-id.pdf`;
+    await put('project-images', `${alice}/${projectId}/cover-0.jpg`);
+    assert.equal(
+      (await del('project-images', `${alice}/${projectId}/cover-0.jpg`)).length,
+      1,
+      'drafts can change photos',
+    );
+    await put('project-images', cover);
+    await put('project-documents', doc);
+
+    await db.query(`update public.projects set status = 'pending_review' where id = $1`, [projectId]);
+    assert.equal((await del('project-images', cover)).length, 0, 'submitted cover stays');
+    assert.equal((await swap('project-images', cover)).length, 0, 'and cannot be overwritten');
+    assert.equal((await del('project-documents', doc)).length, 0, 'submitted documents stay');
+
+    // A cover saved outside the project folder is locked too.
+    const odd = `${alice}/elsewhere/cover.jpg`;
+    const other = await createDraft(alice, 'alice-odd-cover');
+    await put('project-images', odd);
+    await as(db, user(alice), `update public.projects set cover_image_path = $2 where id = $1`, [other, odd]);
+    await db.query(`update public.projects set status = 'pending_review' where id = $1`, [other]);
+    assert.equal((await del('project-images', odd)).length, 0, 'any file a submitted project points to stays');
+
+    const avatar = `${alice}/avatar-1.jpg`;
+    await put('avatars', avatar);
+    assert.equal((await swap('avatars', avatar)).length, 1, 'profile pictures still work as before');
+    assert.equal((await del('avatars', avatar)).length, 1);
+  });
+
+  test('receipt photos are locked once the stage report is submitted', async () => {
+    const projectId = await createDraft(alice, 'alice-receipts');
+    const [{ id: milestoneId }] = await as<{ id: string }>(
+      db,
+      owner,
+      `select id from public.milestones where project_id = $1 limit 1`,
+      [projectId],
+    );
+    const receipt = `${alice}/anywhere/${milestoneId}-1.jpg`; // locked wherever it sits
+    const spare = `${alice}/receipts/${milestoneId}/2.jpg`;
+    for (const name of [receipt, spare])
+      await as(db, user(alice), `insert into storage.objects (bucket_id, name) values ('project-images', $1)`, [name]);
+    await db.query(`update public.milestones set status = 'submitted', receipt_paths = array[$2] where id = $1`, [
+      milestoneId,
+      receipt,
+    ]);
+    const del = (name: string) =>
+      as(db, user(alice), `delete from storage.objects where bucket_id = 'project-images' and name = $1 returning id`, [
+        name,
+      ]);
+    assert.equal((await del(receipt)).length, 0, 'a submitted receipt stays');
+    assert.equal((await del(spare)).length, 1, 'a photo the report does not use can go');
+  });
+});
+
 describe('accounts', () => {
   test('users can mark their welcome step as done', async () => {
     await as(db, user(bob), `update public.profiles set onboarded_at = now() where id = $1`, [bob]);

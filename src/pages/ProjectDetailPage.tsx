@@ -972,7 +972,14 @@ function CommentsPanel({ project, isOwner }: { project: ProjectDetail; isOwner: 
       ) : (
         <ul className="space-y-3">
           {project.comments.map(c => (
-            <CommentItem key={c.id} comment={c} canReply={isOwner} onReply={text => submit(text, c.id)} busy={busy} />
+            <CommentItem
+              key={c.id}
+              comment={c}
+              ownerId={project.ownerId}
+              canReply={isOwner}
+              onReply={text => submit(text, c.id)}
+              busy={busy}
+            />
           ))}
         </ul>
       )}
@@ -982,11 +989,13 @@ function CommentsPanel({ project, isOwner }: { project: ProjectDetail; isOwner: 
 
 function CommentItem({
   comment,
+  ownerId,
   canReply,
   onReply,
   busy,
 }: {
   comment: ProjectComment;
+  ownerId: string;
   canReply: boolean;
   onReply: (text: string) => Promise<boolean>;
   busy: boolean;
@@ -1021,7 +1030,11 @@ function CommentItem({
       {comment.replies.map(r => (
         <div key={r.id} className="mt-2 ml-4 space-y-1 rounded-2xl bg-slate-100 p-3">
           <div className="flex items-center justify-between text-xs text-slate-600">
-            <strong className="text-ink">{t('project.founderReply', { name: r.author?.full_name })}</strong>
+            <strong className="text-ink">
+              {r.author?.id === ownerId
+                ? t('project.founderReply', { name: r.author?.full_name })
+                : r.author?.full_name}
+            </strong>
             <time className="text-slate-400">{formatDate(r.created_at)}</time>
           </div>
           <p className="text-slate-600 text-xs leading-relaxed whitespace-pre-line">{r.body}</p>
