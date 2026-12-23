@@ -1489,6 +1489,14 @@ describe('founder impersonation (security audit batch 2)', () => {
     assert.equal((await swap('project-images', cover)).length, 0, 'and cannot be overwritten');
     assert.equal((await del('project-documents', doc)).length, 0, 'submitted documents stay');
 
+    // A cover saved outside the project folder is locked too.
+    const odd = `${alice}/elsewhere/cover.jpg`;
+    const other = await createDraft(alice, 'alice-odd-cover');
+    await put('project-images', odd);
+    await as(db, user(alice), `update public.projects set cover_image_path = $2 where id = $1`, [other, odd]);
+    await db.query(`update public.projects set status = 'pending_review' where id = $1`, [other]);
+    assert.equal((await del('project-images', odd)).length, 0, 'any file a submitted project points to stays');
+
     const avatar = `${alice}/avatar-1.jpg`;
     await put('avatars', avatar);
     assert.equal((await swap('avatars', avatar)).length, 1, 'profile pictures still work as before');
@@ -1503,7 +1511,7 @@ describe('founder impersonation (security audit batch 2)', () => {
       `select id from public.milestones where project_id = $1 limit 1`,
       [projectId],
     );
-    const receipt = `${alice}/receipts/${milestoneId}/1.jpg`;
+    const receipt = `${alice}/anywhere/${milestoneId}-1.jpg`; // locked wherever it sits
     const spare = `${alice}/receipts/${milestoneId}/2.jpg`;
     for (const name of [receipt, spare])
       await as(db, user(alice), `insert into storage.objects (bucket_id, name) values ('project-images', $1)`, [name]);

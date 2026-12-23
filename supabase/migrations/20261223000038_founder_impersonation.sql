@@ -78,24 +78,27 @@ create trigger clear_fund_verification
 
 -- 3. Files -------------------------------------------------------------------
 
--- May the owner of this file still remove it?
---   <uid>/<project_id>/...           only while the project is a draft (or no longer exists)
---   <uid>/receipts/<milestone>/...   only while no submitted stage report lists it
---   anything else (avatars...)       yes
+-- May the owner of this file still remove it? Not when anything submitted points to it:
+--   the cover, a reward photo or a review document of a project that has left draft,
+--   or a receipt of a stage report that has been submitted;
+-- and not when it sits in the folder of a project that has left draft.
+-- Profile pictures and unused files: yes.
 create or replace function private.can_remove_file(p_bucket text, p_name text)
 returns boolean
 language sql stable security definer set search_path = ''
 as $$
-  select case
-    when p_bucket not in ('project-images', 'project-documents') then true
-    when (storage.foldername(p_name))[2] = 'receipts' then not exists (
-      select 1 from public.milestones m
-      where m.status <> 'pending' and p_name = any (m.receipt_paths))
-    else not exists (
-      select 1 from public.projects p
-      where p.id::text = (storage.foldername(p_name))[2]
-        and not private.can_edit_project(p.id))
-  end;
+  select p_bucket not in ('project-images', 'project-documents')
+    or not (
+      exists (select 1 from public.projects p
+              where p.status not in ('draft', 'changes_requested')
+                and (p.cover_image_path = p_name or p.id::text = (storage.foldername(p_name))[2]))
+      or exists (select 1 from public.reward_tiers r join public.projects p on p.id = r.project_id
+                 where p.status not in ('draft', 'changes_requested') and p_name = any (r.image_paths))
+      or exists (select 1 from public.project_documents d join public.projects p on p.id = d.project_id
+                 where p.status not in ('draft', 'changes_requested') and d.storage_path = p_name)
+      or exists (select 1 from public.milestones m
+                 where m.status <> 'pending' and p_name = any (m.receipt_paths))
+    );
 $$;
 
 revoke all on function private.can_remove_file(text, text) from public;
