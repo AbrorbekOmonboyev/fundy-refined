@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ShieldCheck } from 'lucide-react';
-import { getIdentity, identityKey, oneIdEnabled, startOneId } from '@/features/wizard/api';
+import { confirmOneId, getIdentity, identityKey, oneIdEnabled, startOneId } from '@/features/wizard/api';
+import { errorKey } from '@/features/auth/errors';
 import { Alert, Button } from '@/components/ui';
 import { formatDate } from '@/lib/money';
 
@@ -13,10 +14,33 @@ import { formatDate } from '@/lib/money';
  */
 export function IdentityCard({ userId }: { userId: string }) {
   const { t } = useTranslation();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const queryClient = useQueryClient();
   const identity = useQuery({ queryKey: identityKey(userId), queryFn: () => getIdentity(userId) });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(params.get('oneid') === 'error' ? t('identity.oneidFailed') : null);
+
+  // Back from OneID: save the answer for this account (the server checks it's the same one).
+  const save = useMutation({
+    mutationFn: confirmOneId,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: identityKey(userId) }),
+  });
+  const token = params.get('oneid') === 'confirm' ? params.get('oneid_token') : null;
+  const sent = useRef(false);
+  useEffect(() => {
+    if (!token || sent.current) return;
+    sent.current = true;
+    save.mutate(token);
+    setParams(
+      p => {
+        p.delete('oneid');
+        p.delete('oneid_token');
+        return p;
+      },
+      { replace: true },
+    );
+  }, [token, save, setParams]);
+  const saveMessage = save.isError ? t(errorKey(save.error)) : null;
 
   async function verify() {
     setBusy(true);
@@ -42,6 +66,7 @@ export function IdentityCard({ userId }: { userId: string }) {
             {t(`identity.confirmedBy.${confirmed.method}`, { date: formatDate(confirmed.verified_at) })}
           </p>
           {confirmed.company_name && <p className="text-slate-600 mt-0.5">{confirmed.company_name}</p>}
+          {save.isSuccess && <p className="text-brand-deep mt-1">{t('identity.oneidSaved')}</p>}
         </div>
       </div>
     );
@@ -67,7 +92,7 @@ export function IdentityCard({ userId }: { userId: string }) {
         )}
       </div>
       {!oneIdEnabled && <p className="text-slate-600 pl-8">{t('identity.videoCallMeanwhile')}</p>}
-      {error && <Alert variant="error">{error}</Alert>}
+      {(error ?? saveMessage) && <Alert variant="error">{error ?? saveMessage}</Alert>}
     </div>
   );
 }

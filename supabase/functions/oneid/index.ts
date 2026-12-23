@@ -5,8 +5,11 @@
  *   1. POST {action:'start', returnTo}  (signed-in founder, from the "Verify with OneID" button)
  *      → {url}: the OneID sign-in page. `state` is signed, so nobody can swap accounts.
  *   2. GET ?code&state                  (OneID sends the founder back here)
- *      → asks OneID who this is, saves it in founder_identities, then
- *        redirects to fundy.uz<returnTo>?oneid=ok (or ?oneid=error).
+ *      → asks OneID who this is and parks the answer for 15 minutes (oneid_stage), then
+ *        redirects to fundy.uz<returnTo>?oneid=confirm&oneid_token=… (or ?oneid=error).
+ *   3. The website calls oneid_confirm(token) as the signed-in founder. It saves the
+ *      identity only for the account that started the check, so a OneID link opened by
+ *      someone else can't put their identity into this account.
  *
  * Nothing is uploaded and no passport scan is stored: only the name, personal number
  * (PINFL), passport number, birth date and, when signed in with a company key, the
@@ -43,8 +46,11 @@ const cors = {
 };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
-const back = (returnTo: string, result: 'ok' | 'error') =>
-  Response.redirect(`${SITE}${returnTo}${returnTo.includes('?') ? '&' : '?'}oneid=${result}`, 302);
+const back = (returnTo: string, result: 'confirm' | 'error', token?: string) =>
+  Response.redirect(
+    `${SITE}${returnTo}${returnTo.includes('?') ? '&' : '?'}oneid=${result}${token ? `&oneid_token=${token}` : ''}`,
+    302,
+  );
 
 // ---------------------------------------------------------------------------
 // Signed state: user id + where to return + expiry, so the callback needs no table.
@@ -122,7 +128,7 @@ function isoDate(d?: string) {
   return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
 }
 
-async function finish(code: string, userId: string) {
+async function finish(code: string, userId: string): Promise<string> {
   const token = await oneid({
     grant_type: 'one_authorization_code',
     client_id: CLIENT_ID,
@@ -141,20 +147,17 @@ async function finish(code: string, userId: string) {
 
   const company = person.legal_info?.find(l => l.is_basic) ?? person.legal_info?.[0];
   const fullName = person.full_name ?? [person.sur_name, person.first_name, person.mid_name].filter(Boolean).join(' ');
-  const { error } = await admin.from('founder_identities').upsert({
-    user_id: userId,
-    method: 'oneid',
-    full_name: fullName.slice(0, 200) || null,
-    pinfl: person.pin,
-    passport_number: person.pport_no?.slice(0, 20) ?? null,
-    birth_date: isoDate(person.birth_date),
-    company_tin: company?.tin && /^\d{9}$/.test(company.tin) ? company.tin : null,
-    company_name: (company?.le_name ?? company?.acron_UZ)?.slice(0, 300) ?? null,
-    note: null,
-    verified_at: new Date().toISOString(),
-    verified_by: null,
+  const { data, error } = await admin.rpc('oneid_stage', {
+    p_user_id: userId,
+    p_full_name: fullName.slice(0, 200) || null,
+    p_pinfl: person.pin,
+    p_passport_number: person.pport_no?.slice(0, 20) ?? null,
+    p_birth_date: isoDate(person.birth_date),
+    p_company_tin: company?.tin && /^\d{9}$/.test(company.tin) ? company.tin : null,
+    p_company_name: (company?.le_name ?? company?.acron_UZ)?.slice(0, 300) ?? null,
   });
   if (error) throw error;
+  return data as string;
 }
 
 Deno.serve(async req => {
@@ -169,8 +172,7 @@ Deno.serve(async req => {
     const code = url.searchParams.get('code');
     if (!code) return back(state.r, 'error');
     try {
-      await finish(code, state.u);
-      return back(state.r, 'ok');
+      return back(state.r, 'confirm', await finish(code, state.u));
     } catch (e) {
       console.error('oneid callback failed', e instanceof Error ? e.message : e);
       return back(state.r, 'error');

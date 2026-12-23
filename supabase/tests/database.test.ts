@@ -2898,3 +2898,131 @@ describe('accounts and login (security audit batch 5)', () => {
     assert.equal(await named(), 0);
   });
 });
+
+describe('OneID safety (security audit batch 6)', () => {
+  const asService = (sql: string, params: unknown[] = []) =>
+    db.transaction(async tx => {
+      await tx.exec(`set local role service_role`);
+      return (await tx.query<Record<string, unknown>>(sql, params)).rows;
+    });
+  let n = 0;
+  const pinfl = () => String(30000000000000 + ++n);
+  const stage = async (userId: string, pin: string, name = 'Person') =>
+    (
+      await asService(`select public.oneid_stage($1, $2, $3, 'AA1234567', '1990-05-31', null, null) as token`, [
+        userId,
+        name,
+        pin,
+      ])
+    )[0].token as string;
+  const confirm = (userId: string, token: string) => as(db, user(userId), `select public.oneid_confirm($1)`, [token]);
+  const identity = async (userId: string) =>
+    (
+      await db.query<{ method: string; pinfl: string | null }>(
+        `select method::text, pinfl from public.founder_identities where user_id = $1`,
+        [userId],
+      )
+    ).rows[0];
+
+  test('only the server can park a result, and nobody writes identities directly', async () => {
+    const someone = await createUser(db, 'OneID Someone');
+    await rejects(
+      as(db, user(someone), `select public.oneid_stage($1, 'X', $2, null, null, null, null)`, [someone, pinfl()]),
+      /permission denied/,
+    );
+    await rejects(
+      asService(`insert into public.founder_identities (user_id, method, pinfl) values ($1, 'oneid', $2)`, [
+        someone,
+        pinfl(),
+      ]),
+      /permission denied/,
+    );
+    await rejects(as(db, user(someone), `select count(*) from private.oneid_pending`), /permission denied/);
+  });
+
+  test("a OneID link opened by someone else can't put their identity into the starter's account", async () => {
+    const attacker = await createUser(db, 'OneID Attacker');
+    const victim = await createUser(db, 'OneID Victim');
+    const token = await stage(attacker, pinfl(), 'Victim Name');
+    // The victim's browser comes back signed in as the victim: refused.
+    await rejects(confirm(victim, token), /oneid_other_account/);
+    assert.equal(await identity(victim), undefined);
+    assert.equal(await identity(attacker), undefined);
+    // Unknown or expired tokens are refused too.
+    await rejects(confirm(attacker, 'nope'), /oneid_expired/);
+    await db.query(`update private.oneid_pending set created_at = now() - interval '16 minutes' where token = $1`, [
+      token,
+    ]);
+    await rejects(confirm(attacker, token), /oneid_expired/);
+  });
+
+  test('the account that started the check saves it once, and every change is audited', async () => {
+    const founder = await createUser(db, 'OneID Founder');
+    const pin = pinfl();
+    const token = await stage(founder, pin);
+    await confirm(founder, token);
+    assert.deepEqual(await identity(founder), { method: 'oneid', pinfl: pin });
+    await rejects(confirm(founder, token), /oneid_expired/); // a token works once
+    // The same person checking again is fine.
+    await confirm(founder, await stage(founder, pin));
+    const audits = await db.query(
+      `select 1 from public.audit_log where action = 'identity.confirm' and target_id = $1 and details ->> 'method' = 'oneid'`,
+      [founder],
+    );
+    assert.equal(audits.rows.length, 2);
+  });
+
+  test('one personal number confirms only one account, and a confirmed identity is not swapped', async () => {
+    const first = await createUser(db, 'Pin First');
+    const second = await createUser(db, 'Pin Second');
+    const pin = pinfl();
+    await confirm(first, await stage(first, pin));
+    await rejects(confirm(second, await stage(second, pin)), /identity_in_use/);
+    await rejects(confirm(first, await stage(first, pinfl())), /identity_already_confirmed/);
+    assert.deepEqual(await identity(first), { method: 'oneid', pinfl: pin });
+    await rejects(
+      db.query(`insert into public.founder_identities (user_id, method, pinfl) values ($1, 'oneid', $2)`, [
+        second,
+        pin,
+      ]),
+      /duplicate key|unique/,
+    );
+  });
+
+  test('a video-call check is replaced by OneID only before a project is past review', async () => {
+    const early = await createUser(db, 'Video Early');
+    await as(db, user(admin), `select public.admin_confirm_identity($1, 'call')`, [early]);
+    await confirm(early, await stage(early, pinfl()));
+    assert.equal((await identity(early)).method, 'oneid');
+
+    const live = await createUser(db, 'Video Live');
+    await as(db, user(admin), `select public.admin_confirm_identity($1, 'call')`, [live]);
+    const projectId = await createDraft(live, 'video-live-project');
+    await db.query(
+      `update public.projects set status = 'active', starts_at = now(), ends_at = now() + interval '20 days' where id = $1`,
+      [projectId],
+    );
+    await rejects(confirm(live, await stage(live, pinfl())), /identity_already_confirmed/);
+    assert.equal((await identity(live)).method, 'video_call');
+  });
+
+  test('an admin can remove any confirmation, with a reason', async () => {
+    const person = await createUser(db, 'Revoke Me');
+    await confirm(person, await stage(person, pinfl()));
+    await rejects(
+      as(db, user(bob), `select public.admin_revoke_identity($1, 'because')`, [person]),
+      /admin|permission/,
+    );
+    await rejects(
+      as(db, user(admin), `select public.admin_revoke_identity($1, ' ')`, [person]),
+      /review_note_required/,
+    );
+    await as(db, user(admin), `select public.admin_revoke_identity($1, 'Wrong person')`, [person]);
+    assert.equal(await identity(person), undefined);
+    const audit = await db.query<{ reason: string }>(
+      `select details ->> 'reason' as reason from public.audit_log where action = 'identity.revoke' and target_id = $1`,
+      [person],
+    );
+    assert.equal(audit.rows[0].reason, 'Wrong person');
+  });
+});

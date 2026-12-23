@@ -3,7 +3,14 @@ import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BadgeCheck, ShieldCheck } from 'lucide-react';
 import { errorKey } from '@/features/auth/errors';
-import { clearIdentity, confirmIdentity, confirmRegistration, unverifyFund, verifyFund } from '@/features/admin/api';
+import {
+  clearIdentity,
+  confirmIdentity,
+  confirmRegistration,
+  revokeIdentity,
+  unverifyFund,
+  verifyFund,
+} from '@/features/admin/api';
 import { getIdentity, identityKey, type Draft } from '@/features/wizard/api';
 import { Alert, Button, TextAreaField } from '@/components/ui';
 import { formatDate } from '@/lib/money';
@@ -56,9 +63,20 @@ export function IdentityPanel({ ownerId }: { ownerId: string }) {
           {id.full_name && <p className="text-sm font-semibold text-ink">{id.full_name}</p>}
           {id.company_name && <p className="text-sm text-slate-700">{id.company_name}</p>}
           {id.note && <p className="text-sm text-slate-600 whitespace-pre-line">{id.note}</p>}
-          {id.method === 'video_call' && (
+          {id.method === 'video_call' ? (
             <Button variant="link" loading={busy} onClick={() => void run(() => clearIdentity(ownerId))}>
               {t('admin.identity.undo')}
+            </Button>
+          ) : (
+            <Button
+              variant="link"
+              loading={busy}
+              onClick={() => {
+                const reason = window.prompt(t('admin.identity.revokeAsk'))?.trim();
+                if (reason) void run(() => revokeIdentity(ownerId, reason));
+              }}
+            >
+              {t('admin.identity.revoke')}
             </Button>
           )}
         </>
