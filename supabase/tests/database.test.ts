@@ -1629,6 +1629,165 @@ describe('blocked means blocked (security audit batch 3)', () => {
   });
 });
 
+describe('notification flooding (security audit batch 4)', () => {
+  async function liveProject(ownerName: string) {
+    const ownerId = await createUser(db, ownerName);
+    const id = await createDraft(ownerId, `${ownerName.toLowerCase().replace(/ /g, '-')}-live`);
+    await db.query(
+      `update public.projects set status = 'active', starts_at = now(), ends_at = now() + interval '20 days' where id = $1`,
+      [id],
+    );
+    return { ownerId, id };
+  }
+
+  test('one person can post at most 10 comments in 10 minutes', async () => {
+    const { id } = await liveProject('Comment Target');
+    const spammer = await createUser(db, 'Comment Spammer');
+    await rejects(
+      as(
+        db,
+        user(spammer),
+        `insert into public.comments (project_id, author_id, body) select $1, $2, 'spam ' || g from generate_series(1, 11) g`,
+        [id, spammer],
+      ),
+      /too_many_messages/,
+    );
+    await as(
+      db,
+      user(spammer),
+      `insert into public.comments (project_id, author_id, body) select $1, $2, 'ok ' || g from generate_series(1, 10) g`,
+      [id, spammer],
+    );
+    await rejects(
+      as(db, user(spammer), `insert into public.comments (project_id, author_id, body) values ($1, $2, 'one more')`, [
+        id,
+        spammer,
+      ]),
+      /too_many_messages/,
+    );
+  });
+
+  test('reports must point to something real, at most 10 an hour', async () => {
+    const reporter = await createUser(db, 'Eager Reporter');
+    await rejects(
+      as(
+        db,
+        user(reporter),
+        `insert into public.reports (reporter_id, target_type, target_id, reason) values ($1, 'comment', gen_random_uuid(), 'spam')`,
+        [reporter],
+      ),
+      /report_target_not_found/,
+    );
+    const users: string[] = [];
+    for (let i = 0; i < 11; i++) users.push(await createUser(db, `Reported ${i}`));
+    for (const target of users.slice(0, 10)) {
+      await as(
+        db,
+        user(reporter),
+        `insert into public.reports (reporter_id, target_type, target_id, reason) values ($1, 'user', $2, 'spam')`,
+        [reporter, target],
+      );
+    }
+    await rejects(
+      as(
+        db,
+        user(reporter),
+        `insert into public.reports (reporter_id, target_type, target_id, reason) values ($1, 'user', $2, 'spam')`,
+        [reporter, users[10]],
+      ),
+      /too_many_messages/,
+    );
+  });
+
+  test('a project can post at most 5 updates a day', async () => {
+    const { ownerId, id } = await liveProject('Update Poster');
+    await as(
+      db,
+      user(ownerId),
+      `insert into public.project_updates (project_id, author_id, title, body) select $1, $2, 'Update ' || g, 'News number ' || g from generate_series(1, 5) g`,
+      [id, ownerId],
+    );
+    await rejects(
+      as(
+        db,
+        user(ownerId),
+        `insert into public.project_updates (project_id, author_id, title, body) values ($1, $2, 'Sixth', 'Too many news')`,
+        [id, ownerId],
+      ),
+      /too_many_messages/,
+    );
+  });
+
+  test('a person gets at most 30 notifications of one kind an hour, and one per submitted project', async () => {
+    const target = await createUser(db, 'Notification Target');
+    await db.query(
+      `insert into public.notifications (user_id, type, data) select $1, 'new_comment', jsonb_build_object('n', g) from generate_series(1, 40) g`,
+      [target],
+    );
+    await db.query(
+      `insert into public.notifications (user_id, type, data) select $1, 'project_submitted', '{"project_id": "p1"}' from generate_series(1, 3)`,
+      [target],
+    );
+    await db.query(
+      `insert into public.notifications (user_id, type, data) select $1, 'new_contribution', jsonb_build_object('n', g) from generate_series(1, 40) g`,
+      [target],
+    );
+    const counts = await db.query<{ type: string; n: number }>(
+      `select type::text, count(*)::int as n from public.notifications where user_id = $1 group by type order by type`,
+      [target],
+    );
+    assert.deepEqual(counts.rows, [
+      { type: 'new_comment', n: 30 },
+      { type: 'new_contribution', n: 40 },
+      { type: 'project_submitted', n: 1 },
+    ]);
+  });
+
+  test('Telegram sends at most 3 per chat in each run', async () => {
+    const flooded = await createUser(db, 'Flooded Chat');
+    const quiet = await createUser(db, 'Quiet Chat');
+    await db.query(`insert into private.telegram_chats (user_id, chat_id) values ($1, 1001), ($2, 1002)`, [
+      flooded,
+      quiet,
+    ]);
+    await db.query(
+      `insert into public.notifications (user_id, type, data, created_at) select $1, 'new_contribution', '{}', now() - interval '1 hour' + g * interval '1 second' from generate_series(1, 10) g`,
+      [flooded],
+    );
+    await db.query(`insert into public.notifications (user_id, type, data) values ($1, 'new_contribution', '{}')`, [
+      quiet,
+    ]);
+    const rows = await db.query<{ chat_id: string }>(
+      `select chat_id from public.telegram_pending(200) where chat_id in (1001, 1002)`,
+    );
+    const perChat = rows.rows.reduce<Record<string, number>>(
+      (m, r) => ({ ...m, [r.chat_id]: (m[r.chat_id] ?? 0) + 1 }),
+      {},
+    );
+    assert.deepEqual(perChat, { '1001': 3, '1002': 1 });
+    await db.query(`delete from private.telegram_chats where chat_id in (1001, 1002)`);
+  });
+
+  test('the contact form limit counts the stored email and caps guests at 60 an hour', async () => {
+    const send = (email: string) =>
+      as(
+        db,
+        anon,
+        `insert into public.contact_messages (name, email, message) values ('Guest', $1, 'Hello there, a question')`,
+        [email],
+      );
+    for (let i = 0; i < 5; i++) await send('same@example.com');
+    await rejects(send('  SAME@example.com'), /too_many_messages/);
+    const [{ n }] = (
+      await db.query<{ n: number }>(
+        `select count(*)::int as n from public.contact_messages where user_id is null and created_at > now() - interval '1 hour'`,
+      )
+    ).rows;
+    for (let i = n; i < 60; i++) await send(`guest${i}@example.com`);
+    await rejects(send('one-more@example.com'), /too_many_messages/);
+  });
+});
+
 describe('accounts', () => {
   test('users can mark their welcome step as done', async () => {
     await as(db, user(bob), `update public.profiles set onboarded_at = now() where id = $1`, [bob]);
@@ -1735,8 +1894,14 @@ describe('telegram notifications', () => {
     await db.query(`insert into public.notifications (user_id, type, data) values ($1, 'new_update', '{}')`, [bob]);
     const pending = await as<{ id: string; chat_id: string }>(db, owner, `select * from public.telegram_pending()`);
     assert.ok(pending.length >= 1 && pending.every(p => Number(p.chat_id) === 111));
-    await as(db, owner, `select public.telegram_mark_sent($1::uuid[])`, [pending.map(p => p.id)]);
-    assert.equal((await as(db, owner, `select * from public.telegram_pending()`)).length, 0);
+    // Each run sends at most 3 per chat; a few runs empty the queue.
+    let batch = pending;
+    for (let run = 0; batch.length > 0 && run < 50; run++) {
+      assert.ok(batch.length <= 3);
+      await as(db, owner, `select public.telegram_mark_sent($1::uuid[])`, [batch.map(p => p.id)]);
+      batch = await as<{ id: string; chat_id: string }>(db, owner, `select * from public.telegram_pending()`);
+    }
+    assert.equal(batch.length, 0);
 
     await as(db, user(bob), `select public.telegram_unlink()`);
     assert.equal(await status(), false);
