@@ -3392,5 +3392,16 @@ describe('smaller leaks (security audit batch 8)', () => {
     );
     assert.equal(rows[0].status, 'open');
     assert.equal(rows[0].reported_text, 'Send money to my card instead');
+
+    // A hidden comment's text is not copied into a new report its filer can read.
+    await db.query(`update public.comments set is_hidden = true where id = $1`, [c.id]);
+    const lateFiler = await createUser(db, 'Late Filer');
+    const [late] = await as<{ reported_text: string | null }>(
+      db,
+      user(lateFiler),
+      `insert into public.reports (reporter_id, target_type, target_id, reason) values ($1, 'comment', $2, 'spam') returning reported_text`,
+      [lateFiler, c.id],
+    );
+    assert.equal(late.reported_text, null);
   });
 });

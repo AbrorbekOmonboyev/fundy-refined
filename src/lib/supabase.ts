@@ -35,10 +35,12 @@ export function publicFileUrl(bucket: 'project-images' | 'avatars', path: string
 }
 
 /** Same-site link for a stored page path ("/explore?q=…"), or "/" when it would leave the site. */
-export function sameSitePath(page: string): string {
+export function sameSitePath(page: string, origin: string = window.location.origin): string {
   try {
-    const url = new URL(page, window.location.origin);
-    return url.origin === window.location.origin ? url.pathname + url.search + url.hash : '/';
+    const url = new URL(page, origin);
+    // "/.//host" resolves to the path "//host", which a browser opens as another site.
+    if (url.origin !== origin || url.pathname.startsWith('//')) return '/';
+    return url.pathname + url.search + url.hash;
   } catch {
     return '/';
   }
