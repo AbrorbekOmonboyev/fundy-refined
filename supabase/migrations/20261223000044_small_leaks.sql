@@ -246,9 +246,19 @@ begin
                  or new.body is distinct from old.body;
   end if;
   if v_changed then
+    -- One open report per person: reopen each reporter's latest closed one, unless they
+    -- already have an open report on it.
     update public.reports
     set status = 'open', resolved_by = null, resolved_at = null
-    where target_type = v_target and target_id = new.id and status <> 'open';
+    where id in (
+      select distinct on (c.reporter_id) c.id
+      from public.reports c
+      where c.target_type = v_target and c.target_id = new.id and c.status <> 'open'
+        and not exists (select 1 from public.reports o
+                        where o.reporter_id = c.reporter_id and o.target_type = v_target
+                          and o.target_id = new.id and o.status = 'open')
+      order by c.reporter_id, c.created_at desc
+    );
   end if;
   return new;
 end;

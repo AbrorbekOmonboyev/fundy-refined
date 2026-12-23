@@ -3393,6 +3393,25 @@ describe('smaller leaks (security audit batch 8)', () => {
     assert.equal(rows[0].status, 'open');
     assert.equal(rows[0].reported_text, 'Send money to my card instead');
 
+    // Reported again and closed again: an edit still works and reopens one report per person.
+    await as(db, user(admin), `select public.admin_resolve_report($1, 'dismissed')`, [r.id]);
+    const [again] = await as<{ id: string }>(
+      db,
+      user(reporter),
+      `insert into public.reports (reporter_id, target_type, target_id, reason) values ($1, 'comment', $2, 'scam') returning id`,
+      [reporter, c.id],
+    );
+    await as(db, user(admin), `select public.admin_resolve_report($1, 'dismissed')`, [again.id]);
+    await as(db, user(writer), `update public.comments set body = 'Fixed my comment' where id = $1`, [c.id]);
+    const open = await db.query<{ id: string }>(
+      `select id from public.reports where target_id = $1 and reporter_id = $2 and status = 'open'`,
+      [c.id, reporter],
+    );
+    assert.deepEqual(
+      open.rows.map(x => x.id),
+      [again.id],
+    );
+
     // A hidden comment's text is not copied into a new report its filer can read.
     await db.query(`update public.comments set is_hidden = true where id = $1`, [c.id]);
     const lateFiler = await createUser(db, 'Late Filer');
