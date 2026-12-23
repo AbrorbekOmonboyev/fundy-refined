@@ -15,6 +15,8 @@ create table if not exists private.rate_events (
   created_at timestamptz not null default now()
 );
 create index if not exists rate_events_lookup_idx on private.rate_events (kind, key, created_at desc);
+alter table private.rate_events enable row level security;
+revoke all on private.rate_events from public, anon, authenticated;
 
 -- True when kind/key already has p_max events in the window; otherwise records one.
 create or replace function private.over_limit(p_kind text, p_key uuid, p_max integer, p_window interval)
