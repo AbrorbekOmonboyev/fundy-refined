@@ -94,6 +94,7 @@
     "linkOtherBrowser": "This link opened in a different browser or app than the one where you asked for it, so it could not log you in. Open the link in the same browser, or log in with your password.",
     "signupDisabled": "New sign-ups are currently closed.",
     "blocked": "This account has been blocked. Please contact support.",
+    "ownerBlocked": "This project's founder is blocked, so it can't go ahead.",
     "accountHasActivity": "This account has contributions or projects, so it is kept for financial records. Please contact support to close it.",
     "notSignedIn": "Please log in first.",
     "notConfigured": "Accounts are not available yet: the site is not connected to its database.",

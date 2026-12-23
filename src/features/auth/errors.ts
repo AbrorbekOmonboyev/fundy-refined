@@ -58,6 +58,7 @@ const BY_CODE: Record<string, ErrorKey> = {
   contribution_not_found: 'errors.contributionNotFound',
   review_note_required: 'errors.reviewNoteRequired',
   account_blocked: 'errors.blocked',
+  owner_blocked: 'errors.ownerBlocked',
   not_signed_in: 'errors.notSignedIn',
   too_many_messages: 'errors.rateLimit',
   donation_only: 'errors.donationOnly',
