@@ -5,6 +5,36 @@
 -- every backer), and the Telegram bot sent them strictly oldest-first, 50 a minute,
 -- so one flood delayed everyone else's Telegram messages until they expired.
 
+-- 0. A private log of recent actions ----------------------------------------
+-- Limits count this log, not the live rows, so deleting a comment or update
+-- doesn't give the allowance back. Only the trigger functions below write to it.
+
+create table if not exists private.rate_events (
+  kind       text not null,
+  key        uuid not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists rate_events_lookup_idx on private.rate_events (kind, key, created_at desc);
+
+-- True when kind/key already has p_max events in the window; otherwise records one.
+create or replace function private.over_limit(p_kind text, p_key uuid, p_max integer, p_window interval)
+returns boolean
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  delete from private.rate_events
+  where kind = p_kind and key = p_key and created_at < now() - interval '1 day';
+  if (select count(*) from private.rate_events
+      where kind = p_kind and key = p_key and created_at > now() - p_window) >= p_max then
+    return true;
+  end if;
+  insert into private.rate_events (kind, key) values (p_kind, p_key);
+  return false;
+end;
+$$;
+
+revoke all on function private.over_limit(text, uuid, integer, interval) from public, anon, authenticated;
+
 -- 1. Limits per person -------------------------------------------------------
 
 -- Comments: at most 10 per 10 minutes per person.
@@ -13,8 +43,7 @@ returns trigger
 language plpgsql security definer set search_path = ''
 as $$
 begin
-  if (select count(*) from public.comments
-      where author_id = new.author_id and created_at > now() - interval '10 minutes') >= 10 then
+  if private.over_limit('comment', new.author_id, 10, interval '10 minutes') then
     raise exception 'too_many_messages';
   end if;
   return new;
@@ -33,8 +62,7 @@ as $$
 declare
   v_exists boolean;
 begin
-  if (select count(*) from public.reports
-      where reporter_id = new.reporter_id and created_at > now() - interval '1 hour') >= 10 then
+  if private.over_limit('report', new.reporter_id, 10, interval '1 hour') then
     raise exception 'too_many_messages';
   end if;
   v_exists := case new.target_type
@@ -61,8 +89,7 @@ returns trigger
 language plpgsql security definer set search_path = ''
 as $$
 begin
-  if (select count(*) from public.project_updates
-      where project_id = new.project_id and created_at > now() - interval '1 day') >= 5 then
+  if private.over_limit('project_update', new.project_id, 5, interval '1 day') then
     raise exception 'too_many_messages';
   end if;
   return new;
@@ -100,20 +127,25 @@ end;
 $$;
 
 -- 2. A cap on what one person receives -----------------------------------------
--- For the kinds of notification that someone else can cause cheaply, a person gets
--- at most 30 of one kind per hour, and an admin hears about the same submitted
--- project at most once an hour. Extra ones are dropped quietly: the comment, report
--- or message itself is still saved.
+-- For the kinds of notification that someone else can cause cheaply, one sender can
+-- cause at most 30 of one kind per hour for one person, and an admin hears about the
+-- same submitted project at most once an hour. Extra ones are dropped quietly: the
+-- comment, report or message itself is still saved. The cap counts per sender, so a
+-- spammer only silences their own notifications, never anyone else's. Guests share
+-- one higher allowance; their messages are already limited on the way in.
 
 create or replace function private.cap_notifications()
 returns trigger
 language plpgsql security definer set search_path = ''
 as $$
+declare
+  v_actor uuid;
 begin
   if new.type::text not in ('new_comment', 'comment_reply', 'new_update', 'project_submitted',
                             'content_reported', 'contact_message', 'page_feedback', 'user_signed_up') then
     return new;
   end if;
+  v_actor := auth.uid();
   if new.type = 'project_submitted' and exists (
     select 1 from public.notifications
     where user_id = new.user_id and type = 'project_submitted'
@@ -122,8 +154,8 @@ begin
   ) then
     return null;
   end if;
-  if (select count(*) from public.notifications
-      where user_id = new.user_id and type = new.type and created_at > now() - interval '1 hour') >= 30 then
+  if private.over_limit('notify:' || new.type::text || ':' || coalesce(v_actor::text, 'guest'),
+                        new.user_id, case when v_actor is null then 150 else 30 end, interval '1 hour') then
     return null;
   end if;
   return new;

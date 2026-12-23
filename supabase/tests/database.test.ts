@@ -1718,29 +1718,58 @@ describe('notification flooding (security audit batch 4)', () => {
     );
   });
 
-  test('a person gets at most 30 notifications of one kind an hour, and one per submitted project', async () => {
+  test('one sender causes at most 30 notifications of one kind an hour for a person; others still get through', async () => {
     const target = await createUser(db, 'Notification Target');
-    await db.query(
+    const spammer = await createUser(db, 'Notification Spammer');
+    const friend = await createUser(db, 'Notification Friend');
+    const asActor = (actor: string, sql: string) =>
+      db.transaction(async tx => {
+        await tx.query(`select set_config('request.jwt.claims', $1, true)`, [
+          JSON.stringify({ sub: actor, role: 'authenticated' }),
+        ]);
+        await tx.query(sql, [target]);
+      });
+    await asActor(
+      spammer,
       `insert into public.notifications (user_id, type, data) select $1, 'new_comment', jsonb_build_object('n', g) from generate_series(1, 40) g`,
-      [target],
     );
-    await db.query(
+    await asActor(friend, `insert into public.notifications (user_id, type, data) values ($1, 'new_comment', '{}')`);
+    await asActor(
+      spammer,
       `insert into public.notifications (user_id, type, data) select $1, 'project_submitted', '{"project_id": "p1"}' from generate_series(1, 3)`,
-      [target],
     );
-    await db.query(
+    await asActor(
+      spammer,
       `insert into public.notifications (user_id, type, data) select $1, 'new_contribution', jsonb_build_object('n', g) from generate_series(1, 40) g`,
-      [target],
     );
     const counts = await db.query<{ type: string; n: number }>(
       `select type::text, count(*)::int as n from public.notifications where user_id = $1 group by type order by type`,
       [target],
     );
     assert.deepEqual(counts.rows, [
-      { type: 'new_comment', n: 30 },
+      { type: 'new_comment', n: 31 },
       { type: 'new_contribution', n: 40 },
       { type: 'project_submitted', n: 1 },
     ]);
+  });
+
+  test('deleting comments does not give the allowance back', async () => {
+    const { id } = await liveProject('Repost Target');
+    const reposter = await createUser(db, 'Reposter');
+    await as(
+      db,
+      user(reposter),
+      `insert into public.comments (project_id, author_id, body) select $1, $2, 'c ' || g from generate_series(1, 10) g`,
+      [id, reposter],
+    );
+    await as(db, user(reposter), `delete from public.comments where author_id = $1`, [reposter]);
+    await rejects(
+      as(db, user(reposter), `insert into public.comments (project_id, author_id, body) values ($1, $2, 'again')`, [
+        id,
+        reposter,
+      ]),
+      /too_many_messages/,
+    );
   });
 
   test('Telegram sends at most 3 per chat in each run', async () => {
