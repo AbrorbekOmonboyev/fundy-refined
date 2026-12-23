@@ -145,6 +145,18 @@ export function SettingsPage() {
   async function deleteAccount() {
     if (!window.confirm(t('settings.deleteConfirm'))) return;
     setDeleting(true);
+    // Ask first, so photos are only removed from an account that will really be deleted.
+    const check = await client.rpc('my_account_deletion_check');
+    const blocker = check.error ?? (check.data ? { message: check.data } : null);
+    if (blocker) {
+      setDeleting(false);
+      setDeleteFeedback({ variant: 'error', text: t(errorKey(blocker)) });
+      return;
+    }
+    const folder = user!.id;
+    const photos = await client.storage.from('avatars').list(folder, { limit: 100 });
+    const names = (photos.data ?? []).map(f => `${folder}/${f.name}`);
+    if (names.length) await client.storage.from('avatars').remove(names);
     const { error } = await client.rpc('delete_my_account');
     if (error) {
       setDeleting(false);

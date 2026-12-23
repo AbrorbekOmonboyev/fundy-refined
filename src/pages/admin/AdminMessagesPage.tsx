@@ -8,6 +8,7 @@ import { listContactMessages, setMessageHandled } from '@/features/contact/api';
 import { listFeedback, setFeedbackHandled, type PageFeedback } from '@/features/feedback/api';
 import { Alert, Button, PageSpinner } from '@/components/ui';
 import { usePageMeta } from '@/lib/usePageMeta';
+import { sameSitePath } from '@/lib/supabase';
 import { AdminHeader } from '@/pages/admin/AdminLayout';
 
 type Filter = 'new' | 'handled' | 'all';
@@ -231,7 +232,7 @@ function FeedbackInbox({ filter }: { filter: Filter }) {
                 <p className="text-sm text-slate-700 whitespace-pre-line">{f.message}</p>
                 <div className="flex flex-wrap gap-2">
                   <a
-                    href={/^\/(?![/\\])/.test(f.page) ? f.page : '/'}
+                    href={sameSitePath(f.page)}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-deep"

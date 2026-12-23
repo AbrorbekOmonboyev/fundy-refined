@@ -233,14 +233,28 @@ const RECEIPT_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const RECEIPT_MAX_BYTES = 5 * 1024 * 1024;
 export const RECEIPTS_MAX = 10;
 
-/** A receipt photo goes to the founder's own folder; it becomes public with the approved report. */
+/** A receipt photo goes to the founder's own private folder; everyone can see it once the report is approved. */
 export async function uploadReceipt(ownerId: string, milestoneId: string, file: File): Promise<string> {
   if (!RECEIPT_TYPES.includes(file.type)) throw new Error('image_type');
   if (file.size > RECEIPT_MAX_BYTES) throw new Error('image_size');
   const ext = file.type.split('/')[1].replace('jpeg', 'jpg');
   const path = `${ownerId}/receipts/${milestoneId}/${Date.now()}-${Math.round(Math.random() * 1e6)}.${ext}`;
-  fail((await db().storage.from('project-images').upload(path, file, { contentType: file.type })).error);
+  fail((await db().storage.from(RECEIPTS_BUCKET).upload(path, file, { contentType: file.type })).error);
   return path;
+}
+
+export const RECEIPTS_BUCKET = 'milestone-receipts';
+
+/**
+ * Short-lived links to receipt photos. Storage only signs the ones this visitor may see:
+ * the founder's own, every receipt for admins, and receipts of approved reports for everyone.
+ */
+export async function receiptUrls(receiptPaths: string[]): Promise<Record<string, string>> {
+  if (receiptPaths.length === 0) return {};
+  const { data } = await db().storage.from(RECEIPTS_BUCKET).createSignedUrls(receiptPaths, 3600);
+  const urls: Record<string, string> = {};
+  for (const item of data ?? []) if (item.path && item.signedUrl) urls[item.path] = item.signedUrl;
+  return urls;
 }
 
 export type SubmittedMilestone = Milestone & {

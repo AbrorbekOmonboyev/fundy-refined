@@ -7,7 +7,7 @@ import { wizardErrorText } from '@/features/wizard/errors';
 import { errorKey } from '@/features/auth/errors';
 import { RECEIPTS_MAX, listMilestones, submitMilestone, uploadReceipt, type Milestone } from '@/features/community/api';
 import { Alert, Button, NumberField, TextAreaField } from '@/components/ui';
-import { publicFileUrl } from '@/lib/supabase';
+import { useReceiptUrls } from '@/features/community/useReceiptUrls';
 import { formatDate } from '@/lib/money';
 
 const MIN_EVIDENCE = 20;
@@ -48,6 +48,7 @@ function MilestoneItem({ projectId, milestone: m }: { projectId: string; milesto
   const [evidence, setEvidence] = useState(m.evidence ?? '');
   const [spent, setSpent] = useState(m.spent_amount ?? 0);
   const [receipts, setReceipts] = useState<string[]>(m.receipt_paths ?? []);
+  const receiptLinks = useReceiptUrls(receipts);
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -150,7 +151,7 @@ function MilestoneItem({ projectId, milestone: m }: { projectId: string; milesto
                 {receipts.map((path, i) => (
                   <li key={path} className="relative w-16 h-16 rounded-md overflow-hidden border border-slate-200">
                     <img
-                      src={publicFileUrl('project-images', path) ?? ''}
+                      src={receiptLinks[path] ?? ''}
                       alt={t('spending.receiptAlt', { n: i + 1 })}
                       className="w-full h-full object-cover"
                     />

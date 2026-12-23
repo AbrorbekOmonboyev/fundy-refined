@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import type { Session } from '@supabase/supabase-js';
 import { useTranslation } from 'react-i18next';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -47,6 +48,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     return () => data.subscription.unsubscribe();
   }, []);
+
+  // Cached server data belongs to whoever loaded it (drafts, receipts, inboxes): forget it all
+  // when someone signs out or another account signs in in the same tab.
+  const queryClient = useQueryClient();
+  const lastUser = useRef<string | null>(null);
+  useEffect(() => {
+    if (!sessionLoaded) return;
+    if (lastUser.current && lastUser.current !== userId) queryClient.clear();
+    lastUser.current = userId;
+  }, [sessionLoaded, userId, queryClient]);
 
   // Each account has its own pledge cart: hide it on sign-out, bring it back on sign-in.
   useEffect(() => {

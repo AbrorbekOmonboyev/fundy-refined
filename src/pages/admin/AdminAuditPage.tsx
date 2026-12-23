@@ -40,7 +40,9 @@ export function AdminAuditPage() {
                   <td className="py-3 px-4 whitespace-nowrap text-xs text-slate-500">
                     {time.format(new Date(e.created_at))}
                   </td>
-                  <td className="py-3 px-4 whitespace-nowrap font-semibold text-ink">{e.actor?.full_name ?? '—'}</td>
+                  <td className="py-3 px-4 whitespace-nowrap font-semibold text-ink">
+                    {e.actor?.full_name || e.actor_label || '—'}
+                  </td>
                   <td className="py-3 px-4">
                     <code className="rounded bg-page px-1.5 py-0.5 text-xs">{e.action}</code>
                     <span className="block text-xs text-slate-400 mt-1 break-all">

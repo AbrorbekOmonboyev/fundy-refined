@@ -29,6 +29,7 @@ const BY_CODE: Record<string, ErrorKey> = {
   user_banned: 'errors.blocked',
   // Database functions (see supabase/migrations/*_functions.sql)
   account_has_activity: 'errors.accountHasActivity',
+  account_is_admin: 'errors.accountIsAdmin',
   amount_below_minimum: 'errors.amountBelowMinimum',
   amount_above_maximum: 'errors.amountAboveMaximum',
   amount_above_remaining: 'errors.amountAboveRemaining',

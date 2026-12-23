@@ -99,6 +99,15 @@ function ReportItem({ report: r }: { report: AdminReport }) {
       </div>
       {r.details && <p className="text-sm text-slate-700 whitespace-pre-line break-words">“{r.details}”</p>}
 
+      {r.reported_text &&
+        post &&
+        r.reported_text.trim() !== [post.title, post.body].filter(Boolean).join('\n\n').trim() && (
+          <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm">
+            <p className="text-xs font-semibold text-amber-800 mb-1">{t('admin.reports.reportedText')}</p>
+            <p className="text-slate-700 whitespace-pre-line break-words line-clamp-6">{r.reported_text}</p>
+          </div>
+        )}
+
       <div className="rounded-xl bg-page p-3 text-sm">
         {post ? (
           <>
