@@ -3189,6 +3189,17 @@ describe('Investment rules (security audit batch 7)', () => {
       /campaign_limit_reached/,
     );
     await as(db, user(carol), `select public.contribute($1, 10000000, 'click')`, [first]);
+
+    // A second first campaign can't raise more on top: the limit counts both together.
+    const later = await createDraft(nodira, 'b7-first-c', { target: 30_000_000 });
+    await db.query(`update public.projects set status = 'completed' where id = $1`, [first]);
+    await as(db, user(nodira), `select public.submit_project($1)`, [later]);
+    await evaluateAndApprove(later);
+    await db.query(`update public.projects set status = 'active' where id = $1`, [first]);
+    await rejects(
+      as(db, user(bob), `select public.contribute($1, 1000000, 'click')`, [later]),
+      /campaign_limit_reached/,
+    );
   });
 
   test('owners can still edit drafts, and nothing once the project is submitted', async () => {

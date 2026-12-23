@@ -239,9 +239,10 @@ begin
   if v_tip > 0 and v_project.model <> 'donation' then
     raise exception 'tip_only_for_donations';
   end if;
-  -- A person's first campaign stops at the first-campaign limit, not only its goal.
+  -- A person's first campaigns together stop at the first-campaign limit, not only their goals.
   if v_project.organizer_type = 'individual'
-     and v_project.raised_amount + p_amount >
+     and p_amount + (select coalesce(sum(raised_amount), 0) from public.projects
+                     where owner_id = v_project.owner_id and status in ('active', 'funded')) >
          coalesce((select value::bigint from private.settings where key = 'individual_first_cap'), 50000000)
      and not exists (select 1 from public.projects
                      where owner_id = v_project.owner_id and id <> p_project_id and status = 'completed') then
