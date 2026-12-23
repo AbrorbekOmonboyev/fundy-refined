@@ -1387,6 +1387,8 @@ export type Database = {
         Returns: undefined
       }
       admin_clear_identity: { Args: { p_user_id: string }; Returns: undefined }
+      admin_revoke_identity: { Args: { p_reason: string; p_user_id: string }; Returns: undefined }
+      oneid_confirm: { Args: { p_token: string }; Returns: undefined }
       admin_unverify_fund: { Args: { p_project_id: string }; Returns: undefined }
       admin_verify_fund: { Args: { p_project_id: string }; Returns: undefined }
       admin_confirm_identity: {

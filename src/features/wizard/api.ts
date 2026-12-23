@@ -427,7 +427,7 @@ export const oneIdEnabled = import.meta.env.VITE_ONEID_ENABLED === 'true';
 
 /**
  * Start a OneID sign-in. The oneid edge function sends the founder to id.egov.uz
- * and back to `returnTo` with ?oneid=ok (or ?oneid=error).
+ * and back to `returnTo` with ?oneid=confirm&oneid_token=… (or ?oneid=error).
  */
 export async function startOneId(returnTo: string) {
   const { data, error } = await db().functions.invoke<{ url: string }>('oneid', {
@@ -436,6 +436,11 @@ export async function startOneId(returnTo: string) {
   fail(error);
   if (!data?.url) throw new Error('oneid_unavailable');
   window.location.assign(data.url);
+}
+
+/** Save the OneID answer; works only for the signed-in account that started the check. */
+export async function confirmOneId(token: string) {
+  fail((await db().rpc('oneid_confirm', { p_token: token })).error);
 }
 
 const DOCUMENT_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];

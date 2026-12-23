@@ -138,7 +138,11 @@
     "amountAboveRemaining": "Only {{left}} is left until the goal. Please pledge that much or less.",
     "organizerNotOpen": "For now, registered funds and individuals can start donation fundraisers. Sole traders and companies are coming soon.",
     "individualCap": "A person's first fundraiser can raise up to 100 million so'm. After a finished campaign with reports, you can set a larger goal.",
-    "currentPassword": "Your current password is wrong."
+    "currentPassword": "Your current password is wrong.",
+    "oneidExpired": "This OneID check has expired. Please start it again.",
+    "oneidOtherAccount": "This OneID check was started from another Fundy account, so it wasn't saved here.",
+    "identityInUse": "This person's identity is already confirmed on another Fundy account. Write to us if that's a mistake.",
+    "identityAlreadyConfirmed": "Your account already has a confirmed identity. Write to us if it needs to change."
   },
   "auth": {
     "fields": {
@@ -399,7 +403,9 @@
       "noteHint": "For example the date of the call. Never write the full passport number.",
       "confirm": "Confirm identity after a video call",
       "confirmAsk": "Confirm you saw this founder's passport or ID card on a video call?",
-      "undo": "Undo confirmation"
+      "undo": "Undo confirmation",
+      "revoke": "Remove confirmation",
+      "revokeAsk": "Why remove this identity confirmation? (saved in the audit log)"
     },
     "registration": {
       "title": "Company registration",
@@ -1424,7 +1430,8 @@
     "confirmedBy": {
       "oneid": "Confirmed with OneID on {{date}}.",
       "video_call": "Confirmed by the Fundy team on a video call on {{date}}."
-    }
+    },
+    "oneidSaved": "Your identity is confirmed with OneID."
   },
   "payLater": {
     "label": "pay after registration",

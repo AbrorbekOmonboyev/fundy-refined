@@ -138,7 +138,11 @@
     "amountAboveRemaining": "Maqsadgacha faqat {{left}} qoldi. Shuncha yoki kamroq summa kiriting.",
     "organizerNotOpen": "Hozircha roʻyxatdan oʻtgan fondlar va jismoniy shaxslar xayriya yigʻimlarini boshlashi mumkin. YaTT va kompaniyalar tez orada qoʻshiladi.",
     "individualCap": "Shaxsning birinchi yigʻimi 100 mln soʻmgacha boʻlishi mumkin. Hisobotlari bilan yakunlangan yigʻimdan keyin kattaroq maqsad qoʻyishingiz mumkin.",
-    "currentPassword": "Joriy parol notoʻgʻri."
+    "currentPassword": "Joriy parol notoʻgʻri.",
+    "oneidExpired": "OneID tekshiruvi muddati tugadi. Qaytadan boshlang.",
+    "oneidOtherAccount": "Bu OneID tekshiruvi boshqa Fundy hisobidan boshlangan, shuning uchun bu yerda saqlanmadi.",
+    "identityInUse": "Bu shaxs boshqa Fundy hisobida allaqachon tasdiqlangan. Agar bu xato boʻlsa, bizga yozing.",
+    "identityAlreadyConfirmed": "Hisobingizda shaxs allaqachon tasdiqlangan. Uni oʻzgartirish kerak boʻlsa, bizga yozing."
   },
   "auth": {
     "fields": {
@@ -399,7 +403,9 @@
       "noteHint": "Masalan, qoʻngʻiroq sanasi. Pasport raqamini toʻliq yozmang.",
       "confirm": "Videoqoʻngʻiroqdan soʻng shaxsni tasdiqlash",
       "confirmAsk": "Bu asoschining pasporti yoki ID-kartasini videoqoʻngʻiroqda koʻrdingizmi?",
-      "undo": "Tasdiqni bekor qilish"
+      "undo": "Tasdiqni bekor qilish",
+      "revoke": "Tasdiqni olib tashlash",
+      "revokeAsk": "Nega shaxs tasdigʻi olib tashlanmoqda? (jurnalga yoziladi)"
     },
     "registration": {
       "title": "Kompaniya roʻyxati",
@@ -1424,7 +1430,8 @@
     "confirmedBy": {
       "oneid": "{{date}} kuni OneID orqali tasdiqlangan.",
       "video_call": "{{date}} kuni Fundy jamoasi videoqoʻngʻiroqda tasdiqlagan."
-    }
+    },
+    "oneidSaved": "Shaxsingiz OneID orqali tasdiqlandi."
   },
   "payLater": {
     "label": "roʻyxatdan keyin toʻlov",

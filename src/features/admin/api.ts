@@ -194,6 +194,11 @@ export async function clearIdentity(userId: string) {
   fail((await db().rpc('admin_clear_identity', { p_user_id: userId })).error);
 }
 
+/** Remove any confirmation (OneID too), with a reason for the audit log. */
+export async function revokeIdentity(userId: string, reason: string) {
+  fail((await db().rpc('admin_revoke_identity', { p_user_id: userId, p_reason: reason })).error);
+}
+
 /** Mark a non-profit's project as a verified fund (copies the registration number it was checked with). */
 export async function verifyFund(projectId: string) {
   fail((await db().rpc('admin_verify_fund', { p_project_id: projectId })).error);
