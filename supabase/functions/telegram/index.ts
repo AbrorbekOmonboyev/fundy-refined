@@ -173,7 +173,15 @@ const soum = (n: number) =>
   `${Math.round(n)
     .toString()
     .replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} soʻm`;
-const csvCell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+/**
+ * One CSV cell. A value that starts with = + - @ (or a tab or return before one) would run as a
+ * formula when an admin opens the file in Excel or Sheets, so it gets a leading apostrophe.
+ */
+const csvCell = (v: unknown) => {
+  let text = String(v ?? '');
+  if (/^[\s]*[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+};
 
 /** /video — the 3 min 23 s pixel-art story (Aziz has a business plan but no money; why we made Fundy), 720p, only for a chat linked to an admin. */
 const LAUNCH_VIDEO = `${SITE}/media/fundy-pixel-story.mp4`;

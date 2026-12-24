@@ -147,7 +147,8 @@
     "campaignLimitReached": "This campaign has reached the limit for a person's first campaign, so it can't take more right now.",
     "registrationNumberChanged": "The founder changed the registration number. Reload the page and check the new number.",
     "registrationLocked": "The registration number is locked until investors' cards are charged. Contact support to change it.",
-    "projectNotEditable": "This project was submitted for review, so it can't be changed now."
+    "projectNotEditable": "This project was submitted for review, so it can't be changed now.",
+    "fileNotInProjectFolder": "This file isn't part of this project. Upload it again."
   },
   "auth": {
     "fields": {
@@ -199,7 +200,10 @@
       "confirmTitle": "Is this your account?",
       "confirmBody": "You're signed in as {{email}}. Only continue if this is your own account.",
       "confirmContinue": "Continue",
-      "confirmNotMe": "This isn't my account"
+      "confirmNotMe": "This isn't my account",
+      "beforeTitle": "Continue with this email link?",
+      "beforeBody": "This link signs you in to Fundy. Only continue if you asked for it yourself just now. If someone else sent it to you, close this page.",
+      "beforeContinue": "Continue"
     },
     "google": "Continue with Google",
     "or": "or"

@@ -9,7 +9,8 @@ import { useCart } from '@/features/cart/cart';
 
 export type Reward = ProjectDetail['rewards'][number];
 
-const imageOf = (path: string) => publicFileUrl('project-images', path) ?? path;
+// Only Fundy files: a raw path that publicFileUrl refuses (another server, a hidden character) shows no image.
+const imageOf = (path: string) => publicFileUrl('project-images', path);
 
 /**
  * Rewards and add-ons: cards with price, retail price and saving, real stock,
@@ -207,7 +208,7 @@ function RewardCard({
   const { t } = useTranslation();
   const status = rewardStatus(r);
   const left = unitsLeft(r);
-  const image = r.image_paths[0];
+  const image = r.image_paths[0] ? imageOf(r.image_paths[0]) : null;
   const dim = status === 'soldOut' || status === 'ended';
 
   return (
@@ -223,7 +224,7 @@ function RewardCard({
           className="block aspect-[16/9] bg-slate-100 overflow-hidden cursor-zoom-in"
         >
           <img
-            {...responsiveImage(imageOf(image))}
+            {...responsiveImage(image)}
             sizes="(min-width: 768px) 400px, 100vw"
             alt={r.title}
             loading="lazy"
@@ -380,7 +381,7 @@ function RewardDetails({
   const [index, setIndex] = useState(0);
   const [zoom, setZoom] = useState(false);
   const status = rewardStatus(r);
-  const images = r.image_paths.map(imageOf);
+  const images = r.image_paths.map(imageOf).filter((u): u is string => !!u);
 
   return (
     <Modal label={r.title} onClose={onClose}>

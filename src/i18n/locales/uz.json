@@ -147,7 +147,8 @@
     "campaignLimitReached": "Bu yigʻim shaxsning birinchi kampaniyasi uchun belgilangan chegaraga yetdi, hozircha yangi hissa qabul qilinmaydi.",
     "registrationNumberChanged": "Asoschi roʻyxatdan oʻtish raqamini oʻzgartirdi. Sahifani yangilab, yangi raqamni tekshiring.",
     "registrationLocked": "Investorlar kartasidan pul yechilmaguncha roʻyxatdan oʻtish raqamini oʻzgartirib boʻlmaydi. Qoʻllab-quvvatlash xizmatiga yozing.",
-    "projectNotEditable": "Loyiha tekshiruvga yuborilgan, hozir uni oʻzgartirib boʻlmaydi."
+    "projectNotEditable": "Loyiha tekshiruvga yuborilgan, hozir uni oʻzgartirib boʻlmaydi.",
+    "fileNotInProjectFolder": "Bu fayl ushbu loyihaga tegishli emas. Uni qayta yuklang."
   },
   "auth": {
     "fields": {
@@ -199,7 +200,10 @@
       "confirmTitle": "Bu sizning hisobingizmi?",
       "confirmBody": "Siz {{email}} sifatida kirdingiz. Faqat bu oʻzingizning hisobingiz boʻlsa, davom eting.",
       "confirmContinue": "Davom etish",
-      "confirmNotMe": "Bu mening hisobim emas"
+      "confirmNotMe": "Bu mening hisobim emas",
+      "beforeTitle": "Ushbu email havolasi bilan davom etasizmi?",
+      "beforeBody": "Bu havola sizni Fundy hisobiga kiritadi. Faqat uni hozirgina oʻzingiz soʻragan boʻlsangiz davom eting. Agar uni sizga boshqa birov yuborgan boʻlsa, bu sahifani yoping.",
+      "beforeContinue": "Davom etish"
     },
     "google": "Google orqali davom etish",
     "or": "yoki"

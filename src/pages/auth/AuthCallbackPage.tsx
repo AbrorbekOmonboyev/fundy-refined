@@ -18,8 +18,8 @@ import { Alert, AuthCard, Button, PageSpinner } from '@/components/ui';
  * If no session appears, this page asks Supabase for the exact reason and explains it.
  *
  * An email link signs in whichever account it was made for, so someone could send a
- * signed-out visitor a link to their own account. After an email link, the page names the
- * account and asks before going on.
+ * signed-out visitor a link to their own account. So on a signed-out browser the link is only
+ * used after the visitor presses Continue, and then the page names the account and asks again.
  */
 export function AuthCallbackPage() {
   const { t } = useTranslation();
@@ -28,6 +28,7 @@ export function AuthCallbackPage() {
   const { loading, user, signOut } = useAuth();
   const [failure, setFailure] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState(false);
+  const [started, setStarted] = useState(false);
   const tried = useRef(false);
 
   // Errors Supabase put in the link itself (?error_code=… or #error_code=…).
@@ -42,7 +43,8 @@ export function AuthCallbackPage() {
     if (urlError || user || loading || tried.current) return;
     if (!supabase) return;
     if (tokenHash && otpType) {
-      // Email link: works on any device.
+      // Email link: works on any device, but only once the visitor has pressed Continue.
+      if (!started) return;
       tried.current = true;
       void supabase.auth.verifyOtp({ token_hash: tokenHash, type: otpType }).then(({ error }) => {
         if (error) setFailure(t(errorKey(error)));
@@ -55,14 +57,23 @@ export function AuthCallbackPage() {
     void supabase.auth.exchangeCodeForSession(code).then(({ error }) => {
       if (error) setFailure(t(errorKey(error)));
     });
-  }, [urlError, user, loading, code, tokenHash, otpType, t]);
+  }, [urlError, user, loading, code, tokenHash, otpType, started, t]);
 
   // Last resort if nothing answers at all.
   useEffect(() => {
-    if (user || failure || urlError) return;
+    if (user || failure || urlError || (viaEmailLink && !started)) return;
     const id = window.setTimeout(() => setFailure(t('errors.linkExpired')), 15_000);
     return () => window.clearTimeout(id);
-  }, [user, failure, urlError, t]);
+  }, [user, failure, urlError, viaEmailLink, started, t]);
+
+  if (viaEmailLink && !urlError && !user && !loading && !started) {
+    return (
+      <AuthCard title={t('auth.callback.beforeTitle')}>
+        <p className="text-sm text-slate-600">{t('auth.callback.beforeBody')}</p>
+        <Button onClick={() => setStarted(true)}>{t('auth.callback.beforeContinue')}</Button>
+      </AuthCard>
+    );
+  }
 
   if (user && !loading && viaEmailLink && !confirmed) {
     return (
