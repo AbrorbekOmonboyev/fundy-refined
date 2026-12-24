@@ -40,7 +40,7 @@ async function createDraft(
     db,
     user(ownerId),
     `insert into public.projects (owner_id, slug, model, organizer_type, category_id, target_amount, cover_image_path)
-     values ($1, $2, $3, $4, 'technology', $5, 'x/cover.jpg') returning id`,
+     values ($1, $2, $3, $4, 'technology', $5, '/images/test-cover.jpg') returning id`,
     [ownerId, slug, model, organizer, target],
   );
   // Identity is confirmed outside the wizard (OneID, or an admin after a video call).
@@ -1489,13 +1489,14 @@ describe('founder impersonation (security audit batch 2)', () => {
     assert.equal((await swap('project-images', cover)).length, 0, 'and cannot be overwritten');
     assert.equal((await del('project-documents', doc)).length, 0, 'submitted documents stay');
 
-    // A cover saved outside the project folder is locked too.
+    // A cover outside the project's own folder isn't accepted at all (security audit batch 9).
     const odd = `${alice}/elsewhere/cover.jpg`;
     const other = await createDraft(alice, 'alice-odd-cover');
     await put('project-images', odd);
-    await as(db, user(alice), `update public.projects set cover_image_path = $2 where id = $1`, [other, odd]);
-    await db.query(`update public.projects set status = 'pending_review' where id = $1`, [other]);
-    assert.equal((await del('project-images', odd)).length, 0, 'any file a submitted project points to stays');
+    await rejects(
+      as(db, user(alice), `update public.projects set cover_image_path = $2 where id = $1`, [other, odd]),
+      /file_not_in_project_folder/,
+    );
 
     const avatar = `${alice}/avatar-1.jpg`;
     await put('avatars', avatar);
@@ -3351,7 +3352,7 @@ describe('smaller leaks (security audit batch 8)', () => {
     }
     await rejects(
       db.query(`update public.reward_tiers set image_paths = array['https://x.example/a.png'] where false or true`),
-      /reward_tiers_images_are_fundy_files/,
+      /reward_tiers_images_are_fundy_files|file_not_in_project_folder/,
     );
     await rejects(
       as(
@@ -3432,5 +3433,112 @@ describe('smaller leaks (security audit batch 8)', () => {
       [lateFiler, quietOne],
     );
     assert.equal(person.reported_text, null);
+  });
+});
+
+describe('the re-audit (security audit batch 9)', () => {
+  test('a blocked account cannot be deleted', async () => {
+    const quiet = await createUser(db, 'Blocked Leaver');
+    await as(db, user(admin), `select public.admin_set_user_blocked($1, true)`, [quiet]);
+    const [check] = await as<{ blocker: string | null }>(
+      db,
+      user(quiet),
+      `select public.my_account_deletion_check() as blocker`,
+    );
+    assert.equal(check.blocker, 'account_blocked');
+    await rejects(as(db, user(quiet), `select public.delete_my_account()`), /account_blocked/);
+    await as(db, user(admin), `select public.admin_set_user_blocked($1, false)`, [quiet]);
+    await as(db, user(quiet), `select public.delete_my_account()`);
+  });
+
+  test("project files must sit in the owner's own project folder", async () => {
+    const mina = await createUser(db, 'Mina Folder');
+    const helper = await createUser(db, 'Second Account');
+    const id = await createDraft(mina, 'b9-folders');
+    const otherId = await createDraft(mina, 'b9-folders-other');
+    const setCover = (path: string | null) =>
+      as(db, user(mina), `update public.projects set cover_image_path = $2 where id = $1`, [id, path]);
+
+    for (const good of [`${mina}/${id}/cover-1.jpg`, '/images/team/aziz.jpg', null]) await setCover(good);
+    for (const bad of [
+      `${helper}/${id}/cover.jpg`,
+      `${mina}/${otherId}/cover.jpg`,
+      `${mina}/cover.jpg`,
+      `${mina}/${id}/../../${helper}/x/cover.jpg`,
+      `${mina}/${id}/./cover.jpg`,
+      `${mina}/${id}//cover.jpg`,
+      `${mina}/${id}/%2e%2e/%2e%2e/${helper}/cover.jpg`,
+      `${mina}/${id}/..\\${helper}\\cover.jpg`,
+      `/images/../../${helper}/${id}/cover.jpg`,
+    ]) {
+      await rejects(setCover(bad), /file_not_in_project_folder/);
+    }
+
+    await as(
+      db,
+      user(mina),
+      `insert into public.reward_tiers (project_id, title, amount, image_paths) values ($1, 'Card', 100000, $2)`,
+      [id, [`${mina}/${id}/reward-1.jpg`]],
+    );
+    await rejects(
+      as(
+        db,
+        user(mina),
+        `insert into public.reward_tiers (project_id, title, amount, image_paths) values ($1, 'Mug', 100000, $2)`,
+        [id, [`${mina}/${id}/reward-2.jpg`, `${helper}/${id}/reward.jpg`]],
+      ),
+      /file_not_in_project_folder/,
+    );
+    await rejects(
+      as(
+        db,
+        user(mina),
+        `insert into public.project_documents (project_id, kind, storage_path, file_name, uploaded_by)
+         values ($1, 'identity', $2, 'id.pdf', $3)`,
+        [id, `${helper}/${id}/id.pdf`, mina],
+      ),
+      /file_not_in_project_folder/,
+    );
+    await rejects(
+      as(
+        db,
+        user(mina),
+        `insert into public.project_documents (project_id, kind, storage_path, file_name, uploaded_by)
+         values ($1, 'identity', '/images/team/aziz.jpg', 'id.pdf', $2)`,
+        [id, mina],
+      ),
+      /file_not_in_project_folder/,
+    );
+    await addDocument(mina, id, 'identity');
+  });
+
+  test('the cart counts toward the first-campaign limit', async () => {
+    const rano = await createUser(db, 'Rano Cart');
+    const id = await createDraft(rano, 'b9-cart-limit', { target: 40_000_000 });
+    await db.query(
+      `update public.projects
+       set model = 'reward', status = 'active', starts_at = now(), ends_at = now() + interval '20 days',
+           raised_amount = 99950000
+       where id = $1`,
+      [id],
+    );
+    const [tier] = await as<{ id: string }>(
+      db,
+      owner,
+      `insert into public.reward_tiers (project_id, title, amount) values ($1, 'Thanks', 100000) returning id`,
+      [id],
+    );
+    await rejects(
+      as(db, user(bob), `select public.contribute_cart($1, $2::jsonb, 0)`, [
+        id,
+        JSON.stringify([{ reward_id: tier.id, quantity: 1 }]),
+      ]),
+      /campaign_limit_reached/,
+    );
+    await db.query(`update public.projects set raised_amount = 0 where id = $1`, [id]);
+    await as(db, user(bob), `select public.contribute_cart($1, $2::jsonb, 0)`, [
+      id,
+      JSON.stringify([{ reward_id: tier.id, quantity: 1 }]),
+    ]);
   });
 });

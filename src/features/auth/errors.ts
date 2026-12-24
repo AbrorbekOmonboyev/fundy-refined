@@ -77,6 +77,7 @@ const BY_CODE: Record<string, ErrorKey> = {
   tip_invalid: 'errors.tipInvalid',
   tip_only_for_donations: 'errors.tipInvalid',
   receipt_not_yours: 'errors.receiptUpload',
+  file_not_in_project_folder: 'errors.fileNotInProjectFolder',
   too_many_receipts: 'errors.tooManyReceipts',
   spent_amount_invalid: 'errors.spentInvalid',
 };
